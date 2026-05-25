@@ -1,7 +1,7 @@
 """
 rag_tool.py
 LangChain @tool: search_hospital_policy
-Uses FAISS + Google gemini-embedding-2 (via google-genai SDK) to retrieve relevant policy chunks.
+Uses Supabase pgvector + Google gemini-embedding-2 (via google-genai SDK) to retrieve relevant policy chunks.
 
 Uses a custom GeminiEmbedding2 class that calls the google-genai SDK directly,
 because langchain-google-genai's GoogleGenerativeAIEmbeddings does not correctly
@@ -13,7 +13,7 @@ import os
 from typing import List
 
 from google import genai
-from langchain_community.vectorstores import FAISS
+from langchain_community.vectorstores import PGVector
 from langchain_core.embeddings import Embeddings
 from langchain_core.tools import tool
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -22,7 +22,9 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-_vector_store: FAISS | None = None
+_vector_store: PGVector | None = None
+
+COLLECTION_NAME = "hospital_policies"
 
 
 # ---------------------------------------------------------------------------
@@ -61,34 +63,50 @@ class GeminiEmbedding2(Embeddings):
 # Vector store lifecycle
 # ---------------------------------------------------------------------------
 
-def load_vector_store() -> FAISS:
+def _ensure_pgvector_extension() -> None:
+    """Enable the pgvector extension in the database if not already enabled."""
+    from sqlalchemy import create_engine, text
+
+    engine = create_engine(settings.db_url)
+    with engine.connect() as conn:
+        conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector;"))
+        conn.commit()
+    engine.dispose()
+    logger.info("pgvector extension enabled.")
+
+
+def load_vector_store() -> PGVector:
     """
     Called once at app startup.
-    Tries to load a pre-built FAISS index from disk; falls back to building from raw docs.
+    Connects to Supabase pgvector. If no documents exist in the collection,
+    builds the index from raw policy documents.
     """
     global _vector_store
 
+    _ensure_pgvector_extension()
+
     embeddings = GeminiEmbedding2(api_key=settings.google_api_key)
 
-    index_path = settings.faiss_index_path
+    _vector_store = PGVector(
+        connection_string=settings.db_url,
+        collection_name=COLLECTION_NAME,
+        embedding_function=embeddings,
+    )
 
-    if os.path.exists(os.path.join(index_path, "index.faiss")):
-        logger.info("Loading existing FAISS index from %s", index_path)
-        _vector_store = FAISS.load_local(
-            index_path,
-            embeddings,
-            allow_dangerous_deserialization=True,
-        )
-    else:
-        logger.info("No FAISS index found. Building from policy documents in %s", settings.policies_dir)
+    # Check if the collection has any documents; if empty, build from scratch
+    results = _vector_store.similarity_search("test", k=1)
+    if not results:
+        logger.info("No documents found in pgvector collection '%s'. Building from policy documents.", COLLECTION_NAME)
         _vector_store = _build_index(embeddings)
+    else:
+        logger.info("pgvector collection '%s' loaded with existing documents.", COLLECTION_NAME)
 
-    logger.info("FAISS vector store ready.")
+    logger.info("Supabase pgvector store ready.")
     return _vector_store
 
 
-def _build_index(embeddings: Embeddings) -> FAISS:
-    """Chunks all .txt files in POLICIES_DIR and creates a new FAISS index."""
+def _build_index(embeddings: Embeddings) -> PGVector:
+    """Chunks all .txt files in POLICIES_DIR and uploads them to Supabase pgvector."""
     splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=50)
     docs = []
 
@@ -103,16 +121,19 @@ def _build_index(embeddings: Embeddings) -> FAISS:
     if not docs:
         raise RuntimeError(f"No policy documents found in {settings.policies_dir}")
 
-    logger.info("Embedding %d document chunks...", len(docs))
-    store = FAISS.from_documents(docs, embeddings)
-
-    os.makedirs(settings.faiss_index_path, exist_ok=True)
-    store.save_local(settings.faiss_index_path)
-    logger.info("FAISS index saved to %s", settings.faiss_index_path)
+    logger.info("Embedding %d document chunks and uploading to Supabase pgvector...", len(docs))
+    store = PGVector.from_documents(
+        documents=docs,
+        embedding=embeddings,
+        collection_name=COLLECTION_NAME,
+        connection_string=settings.db_url,
+        pre_delete_collection=True,
+    )
+    logger.info("Documents uploaded to Supabase pgvector collection '%s'.", COLLECTION_NAME)
     return store
 
 
-def get_vector_store() -> FAISS:
+def get_vector_store() -> PGVector:
     if _vector_store is None:
         raise RuntimeError("Vector store not loaded. Call load_vector_store() at startup.")
     return _vector_store
