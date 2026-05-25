@@ -143,3 +143,5 @@ data/faiss_index/
 Gemini_Generated_Image_*
 tmp/
 temp/
+credentials.json
+/misc

@@ -26,4 +26,8 @@ class Settings(BaseSettings):
     next_public_clerk_publishable_key: str = ""
     clerk_secret_key: str = ""
 
+    # Google Calendar (Service Account)
+    google_credentials_file: str = "credentials.json"   # Path to service account JSON key file
+    google_calendar_id: str = "primary"                  # Set to your hospital calendar ID after creation
+
 settings = Settings()
