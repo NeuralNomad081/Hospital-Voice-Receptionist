@@ -1,5 +1,4 @@
 import base64
-import os
 import logging
 from fastapi import HTTPException, Security
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -7,11 +6,13 @@ import jwt
 from jwt import PyJWKClient
 from pydantic import BaseModel
 
+from app.config import settings
+
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
 
 def get_jwks_url() -> str:
-    publishable_key = os.getenv("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY")
+    publishable_key = settings.next_public_clerk_publishable_key
     if not publishable_key:
         logger.error("Missing NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY")
         raise HTTPException(status_code=500, detail="Clerk not configured")

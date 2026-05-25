@@ -22,7 +22,7 @@ To ensure strict HIPAA compliance, low latency, and deterministic reasoning, the
                 | \- Auth / JWT Verification (Mocked)                   |  
                 | \- SSE StreamingResponse Generator                    |  
                 \+------------------------------------------------------+  
-                     | (Audio Bytes)                             ^ (Text \+ Base64 Audio)  
+                     | (Audio Bytes)                             ^ (Text \+ Base64 Audio)
                      v                                           |  
 \=============================================================================================  
                             SERVICE & ORCHESTRATION TIER  
