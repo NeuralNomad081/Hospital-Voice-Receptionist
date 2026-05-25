@@ -85,5 +85,22 @@ app.add_middleware(
 # API routes
 app.include_router(router)
 
-# Serve the frontend (must be mounted after routes to avoid shadowing /api/*)
-app.mount("/", StaticFiles(directory="frontend", html=True), name="frontend")
+# Explicit root routes so landing.html is the entry point
+from fastapi import Response
+from fastapi.staticfiles import StaticFiles as _StaticFiles
+import os
+
+@app.get("/")
+async def root():
+    with open(os.path.join("frontend", "landing.html"), "rb") as f:
+        content = f.read()
+    return Response(content=content, media_type="text/html")
+
+@app.get("/app")
+async def app_page():
+    with open(os.path.join("frontend", "index.html"), "rb") as f:
+        content = f.read()
+    return Response(content=content, media_type="text/html")
+
+# Serve all static assets (js, css, fonts, etc.) — mounted after explicit routes
+app.mount("/", StaticFiles(directory="frontend"), name="frontend")
