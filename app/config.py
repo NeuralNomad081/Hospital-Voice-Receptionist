@@ -16,12 +16,14 @@ class Settings(BaseSettings):
     # TTS
     edge_tts_voice: str = "en-US-AriaNeural"
 
-    # FAISS / RAG
-    faiss_index_path: str = "data/faiss_index"
+    # RAG
     policies_dir: str = "data/policies"
 
     # Database
     db_url: str = "sqlite:///./receptionist.db"
 
+    # Clerk Auth
+    next_public_clerk_publishable_key: str = ""
+    clerk_secret_key: str = ""
 
 settings = Settings()
