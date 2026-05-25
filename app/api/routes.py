@@ -20,12 +20,13 @@ import logging
 import re
 import uuid
 
-from fastapi import APIRouter, File, Form, UploadFile
+from fastapi import APIRouter, File, Form, UploadFile, Depends
 from fastapi.responses import StreamingResponse
 from langchain_core.messages import AIMessage, HumanMessage
 
 from app.graph.builder import app_graph
 from app.services.audio_service import synthesise, transcribe
+from app.api.auth import get_current_user, UserContext
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
@@ -189,8 +190,9 @@ def _validate_inputs(
 async def converse(
     audio: UploadFile = File(..., description="Audio file from MediaRecorder (WebM/WAV)"),
     session_id: str = Form(default="default-session"),
-    patient_id: str = Form(default="anonymous"),
+    user: UserContext = Depends(get_current_user),
 ):
+
     """
     Main voice conversation endpoint.
     Accepts multipart/form-data with an audio file and optional session metadata.
@@ -201,6 +203,7 @@ async def converse(
 
     async def event_generator():
         try:
+            patient_id = user.user_id
             # ── 0. Input validation (before any expensive work) ───────────
             validation_error = _validate_inputs(
                 audio_bytes, content_type, session_id, patient_id
@@ -245,7 +248,8 @@ async def converse(
                 "audio_chunks": [],
             }
 
-            config = {"configurable": {"thread_id": session_id}}
+            isolated_thread_id = f"{patient_id}_{session_id}"
+            config = {"configurable": {"thread_id": isolated_thread_id}}
             final_state = await asyncio.to_thread(
                 app_graph.invoke, initial_state, config
             )

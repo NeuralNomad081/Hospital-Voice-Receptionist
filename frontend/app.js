@@ -14,6 +14,7 @@
 // ──────────────────────────────────────────────────────────────
 // State
 // ──────────────────────────────────────────────────────────────
+let clerkReady = false;
 let mediaRecorder      = null;
 let audioChunks        = [];
 let isRecording        = false;
@@ -69,6 +70,52 @@ function updateClock() {
 }
 updateClock();
 setInterval(updateClock, 1000);
+
+// ──────────────────────────────────────────────────────────────
+// Clerk Initialization
+// ──────────────────────────────────────────────────────────────
+window.addEventListener("load", async () => {
+  if (!window.Clerk) {
+    console.error("Clerk script not loaded");
+    return;
+  }
+
+  await window.Clerk.load();
+  clerkReady = true;
+
+  const signInContainer = document.getElementById("sign-in-container");
+  const appContent = document.getElementById("app-content");
+  const userButtonDiv = document.getElementById("user-button");
+
+  function showApp() {
+    signInContainer.classList.remove("active");
+    appContent.classList.remove("app-hidden");
+    appContent.classList.add("app-visible");
+    window.Clerk.mountUserButton(userButtonDiv);
+  }
+
+  function showSignIn() {
+    appContent.classList.add("app-hidden");
+    appContent.classList.remove("app-visible");
+    signInContainer.classList.add("active");
+    window.Clerk.mountSignIn(signInContainer);
+  }
+
+  if (window.Clerk.user) {
+    showApp();
+  } else {
+    showSignIn();
+  }
+
+  // React to auth state changes (e.g. sign-out via user button)
+  window.Clerk.addListener(({ user }) => {
+    if (user) {
+      showApp();
+    } else {
+      showSignIn();
+    }
+  });
+});
 
 // ──────────────────────────────────────────────────────────────
 // New Session button
@@ -312,7 +359,7 @@ async function sendAudio(blob) {
   const formData = new FormData();
   formData.append("audio", blob, "recording.webm");
   formData.append("session_id", sessionId);
-  formData.append("patient_id", "anonymous");
+  // patient_id is no longer needed in the frontend, the backend derives it from the token
 
   // Create an AbortController so barge-in can cancel mid-stream
   currentAbortCtrl = new AbortController();
@@ -321,8 +368,11 @@ async function sendAudio(blob) {
   let bubbleHtml  = "";     // raw markdown accumulator for display
 
   try {
+    const token = window.Clerk && window.Clerk.session ? await window.Clerk.session.getToken() : null;
+    
     const response = await fetch("/api/converse", {
       method: "POST",
+      headers: token ? { "Authorization": `Bearer ${token}` } : {},
       body: formData,
       signal: currentAbortCtrl.signal,
     });
