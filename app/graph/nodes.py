@@ -17,6 +17,12 @@ from app.config import settings
 from app.graph.state import AgentState
 from app.tools.db_tools import book_appointment, check_availability
 from app.tools.rag_tool import search_hospital_policy
+from app.tools.calendar_tools import (
+    gcal_list_appointments,
+    gcal_book_appointment,
+    gcal_edit_appointment,
+    gcal_cancel_appointment,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +32,18 @@ logger = logging.getLogger(__name__)
 
 from langchain_google_genai import ChatGoogleGenerativeAI
 
-_tools = [search_hospital_policy, check_availability, book_appointment]
+_tools = [
+    # Hospital knowledge base
+    search_hospital_policy,
+    # Appointment slot database (availability + booking records)
+    check_availability,
+    book_appointment,
+    # Google Calendar sync (read, write, edit, cancel)
+    gcal_list_appointments,
+    gcal_book_appointment,
+    gcal_edit_appointment,
+    gcal_cancel_appointment,
+]
 
 _llm = ChatGoogleGenerativeAI(
     model=settings.llm_model,
@@ -50,7 +67,16 @@ SYSTEM_PROMPT = (
     "Your role is to help patients with:\n"
     "  1. Hospital policies and department hours (use search_hospital_policy)\n"
     "  2. Checking appointment availability (use check_availability)\n"
-    "  3. Booking appointments (use book_appointment)\n\n"
+    "  3. Booking appointments (use book_appointment, then ALWAYS follow up with gcal_book_appointment to sync to Google Calendar)\n"
+    "  4. Viewing upcoming appointments (use gcal_list_appointments)\n"
+    "  5. Rescheduling an existing appointment (use gcal_edit_appointment with the Event ID from gcal_list_appointments)\n"
+    "  6. Cancelling an appointment (confirm with the patient first, then use gcal_cancel_appointment)\n\n"
+    "IMPORTANT WORKFLOW FOR NEW BOOKINGS:\n"
+    "  Step 1 – Use check_availability to find an open slot.\n"
+    "  Step 2 – Confirm the slot and patient name with the patient.\n"
+    "  Step 3 – Call book_appointment to record the booking in the database.\n"
+    "  Step 4 – Immediately call gcal_book_appointment to add the event to Google Calendar.\n"
+    "  Step 5 – Share the Google Calendar Event ID with the patient for future reference.\n\n"
     "Always be concise, warm, and empathetic. If a patient mentions a medical emergency, "
     "immediately direct them to call 911 or go to the emergency room. "
     "Do not provide medical diagnoses or advice. "
