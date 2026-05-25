@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="City General Hospital — AI Voice Receptionist powered by Gemini 2.5 Flash. Ask about departments, hours, and book appointments hands-free." />
+  <title>City General Hospital — AI Receptionist</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="bg-orbs" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="logo">
+        <div class="logo-icon" aria-hidden="true">✚</div>
+        <span>City General Hospital</span>
+      </div>
+      <div class="status-badge" id="status-badge" aria-live="polite">
+        <span class="status-dot"></span>
+        <span id="status-text">Ready</span>
+      </div>
+      <!-- Live clock + session controls -->
+      <div class="session-bar">
+        <span class="session-clock" id="session-clock" aria-label="Current time"></span>
+        <button class="new-session-btn" id="new-session-btn" title="Start a new conversation">
+          New Session
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-content">
+    <section class="hero" aria-labelledby="hero-heading">
+      <h1 id="hero-heading">AI Receptionist</h1>
+      <p class="hero-sub">Ask about departments, hours, or book an appointment — just speak.</p>
+    </section>
+
+    <!-- Chat Window -->
+    <div class="chat-card" role="log" aria-label="Conversation" aria-live="polite">
+      <div class="chat-messages" id="chat-messages">
+        <div class="message message-ai">
+          <div class="avatar" aria-hidden="true">AI</div>
+          <div class="bubble">
+            Hello! I'm the City General Hospital AI receptionist. How can I help you today? You can ask me about department hours, available appointments, or hospital policies.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Microphone Control -->
+    <div class="controls">
+      <div class="waveform-ring" id="waveform-ring" aria-hidden="true">
+        <div class="ring r1"></div>
+        <div class="ring r2"></div>
+        <div class="ring r3"></div>
+      </div>
+      <button
+        class="mic-btn"
+        id="mic-btn"
+        aria-label="Hold to record your question"
+        aria-pressed="false"
+      >
+        <svg class="mic-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 1a4 4 0 0 1 4 4v6a4 4 0 0 1-8 0V5a4 4 0 0 1 4-4zm7 10a7 7 0 0 1-14 0H3a9 9 0 0 0 8 8.94V22h2v-2.06A9 9 0 0 0 21 11h-2z"/>
+        </svg>
+        <span class="mic-label">Hold to Speak</span>
+      </button>
+      <p class="hint" id="hint-text">Press and hold the button, then release when done speaking.</p>
+    </div>
+
+    <!-- Transcript display -->
+    <div class="transcript-box" id="transcript-box" hidden aria-live="assertive">
+      <span class="transcript-label">You said:</span>
+      <span id="transcript-text"></span>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
