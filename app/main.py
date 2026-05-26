@@ -21,8 +21,8 @@ warnings.filterwarnings("ignore", category=UserWarning, module="multiprocessing.
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 
+from app.config import settings
 from app.api.routes import router
 from app.db.database import Base, engine
 from app.services.audio_service import load_whisper_model
@@ -76,7 +76,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Tighten in production
+    allow_origins=[origin.strip() for origin in settings.frontend_cors_origins.split(",")],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -85,22 +85,4 @@ app.add_middleware(
 # API routes
 app.include_router(router)
 
-# Explicit root routes so landing.html is the entry point
-from fastapi import Response
-from fastapi.staticfiles import StaticFiles as _StaticFiles
-import os
 
-@app.get("/")
-async def root():
-    with open(os.path.join("frontend", "landing.html"), "rb") as f:
-        content = f.read()
-    return Response(content=content, media_type="text/html")
-
-@app.get("/app")
-async def app_page():
-    with open(os.path.join("frontend", "index.html"), "rb") as f:
-        content = f.read()
-    return Response(content=content, media_type="text/html")
-
-# Serve all static assets (js, css, fonts, etc.) — mounted after explicit routes
-app.mount("/", StaticFiles(directory="frontend"), name="frontend")
