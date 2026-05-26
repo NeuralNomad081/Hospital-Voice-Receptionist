@@ -1,0 +1,53 @@
+[project]
+name = "voice-receptionist"
+version = "0.1.0"
+description = "HIPAA-conscious voice AI hospital receptionist."
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+extend-exclude = [
+    "frontend",
+    "frontend_old",
+    "data",
+    "alembic/versions",
+    ".venv",
+    "misc",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "F",    # pyflakes
+    "I",    # isort
+    "B",    # flake8-bugbear
+    "UP",   # pyupgrade
+    "S",    # bandit (security)
+    "PL",   # pylint
+]
+ignore = [
+    "E501",     # line length handled by formatter
+    "PLR0911",  # too many returns
+    "PLR0912",  # too many branches
+    "PLR0913",  # too many arguments
+    "PLR0915",  # too many statements
+    "PLR2004",  # magic value comparison
+    "S101",     # use of assert (fine in tests)
+    "S104",     # bind 0.0.0.0 (intentional in container)
+    "B008",     # function call in default arg (FastAPI Depends/File patterns)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "PLR"]
+"scripts/**" = ["S"]
+"alembic/**" = ["S"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-q --strict-markers"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+    "ignore::PendingDeprecationWarning",
+]

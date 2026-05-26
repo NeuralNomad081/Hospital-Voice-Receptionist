@@ -1,0 +1,56 @@
+# Version control
+.git
+.github
+.gitignore
+
+# Python build artefacts
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+*.egg-info
+.venv
+venv
+env
+
+# Test / lint caches
+.pytest_cache
+.benchmarks
+.ruff_cache
+.mypy_cache
+.coverage
+htmlcov
+
+# Editor / OS
+.vscode
+.idea
+.DS_Store
+*.swp
+
+# Secrets — never bake into the image
+.env
+.env.*
+!.env.example
+credentials.json
+*credentials*.json
+*service-account*.json
+.secrets.baseline
+
+# Local-only state
+*.db
+*.sqlite
+*.sqlite3
+data/faiss_index
+
+# Frontend — built and deployed separately (Vercel)
+frontend
+frontend_old
+
+# Docs
+AUDIT.md
+*.md.bak
+
+# Misc
+misc
+tmp
+temp
