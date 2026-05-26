@@ -246,6 +246,7 @@ async def converse(
                 "target_specialty": None,
                 "booking_status": None,
                 "audio_chunks": [],
+                "chat_summary": "",   # populated by prune_messages_node when context overflows
             }
 
             isolated_thread_id = f"{patient_id}_{session_id}"

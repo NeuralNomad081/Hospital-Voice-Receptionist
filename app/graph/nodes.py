@@ -87,19 +87,30 @@ SYSTEM_PROMPT = (
 # Nodes
 # ---------------------------------------------------------------------------
 
-def _build_system_message() -> SystemMessage:
+def _build_system_message(chat_summary: str = "") -> SystemMessage:
     """
     Build a SystemMessage with the current date/time stamped in.
     Called fresh on every turn so the LLM always has an accurate clock.
+    If a chat_summary is provided, it is appended to the prompt.
     """
     now = datetime.now()
     date_str = now.strftime("%A, %d %B %Y")   # e.g. "Saturday, 25 May 2025"
     time_str = now.strftime("%I:%M %p")        # e.g. "12:30 PM"
+    
     content = (
         f"{SYSTEM_PROMPT}\n\n"
         f"Current date: {date_str}\n"
         f"Current time: {time_str}"
     )
+
+    if chat_summary:
+        content += (
+            "\n\n**Previous conversation summary** (earlier messages have been "
+            "condensed to save context):\n\n"
+            f"{chat_summary}\n\n"
+            "---\nContinue the conversation naturally based on the above context."
+        )
+
     return SystemMessage(content=content)
 
 
@@ -108,11 +119,19 @@ def chat_node(state: AgentState) -> dict:
     Primary reasoning node.
     Rebuilds the system prompt with the current date/time on every turn,
     then calls Gemini with tool bindings.
+
+    If earlier messages were pruned by prune_messages_node, the rolling
+    chat_summary is appended to the SystemMessage so the LLM retains awareness
+    of earlier conversation turns (e.g. appointments already booked).
+
     Returns a dict with the new AIMessage to be appended to state["messages"].
     """
     # Strip any previous SystemMessage so we can inject a fresh-timestamped one
     messages = [m for m in state["messages"] if not isinstance(m, SystemMessage)]
-    messages = [_build_system_message()] + messages
+
+    # Pass the rolling summary (if any) into the single SystemMessage
+    chat_summary = state.get("chat_summary", "")
+    messages = [_build_system_message(chat_summary)] + messages
 
     logger.info("chat_node: invoking LLM with %d messages", len(messages))
     response: AIMessage = _llm_with_tools.invoke(messages)
