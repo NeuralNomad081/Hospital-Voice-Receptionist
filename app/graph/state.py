@@ -1,3 +1,12 @@
+"""
+state.py
+LangGraph state schema.
+
+Only the fields actually consumed by the graph nodes live here. Anything that
+was previously declared "for future use" has been removed — adding fields is
+trivial when a real need surfaces; carrying dead fields forces every node
+that returns a state update to think about whether to set them.
+"""
 from typing import Annotated
 
 from langchain_core.messages import BaseMessage
@@ -6,21 +15,15 @@ from typing_extensions import TypedDict
 
 
 class AgentState(TypedDict):
-    # add_messages supports both appending new messages and selective
-    # removal via RemoveMessage(id=...) — required for the pruning node.
+    # `add_messages` supports both appending new messages and selective
+    # removal via RemoveMessage(id=...) — required by the pruning node.
     messages: Annotated[list[BaseMessage], add_messages]
 
-    # Classified intent: "FAQ" | "BOOKING" | "EMERGENCY" | None
-    intent: str | None
-
-    # Patient context gathered during the conversation
+    # Authenticated patient identifier; used by tools that read/write
+    # patient-scoped data (e.g. Google Calendar private extendedProperties).
     patient_id: str | None
-    target_specialty: str | None
-    booking_status: str | None
-
-    # Accumulated TTS audio bytes for the current turn (list of per-sentence bytes)
-    audio_chunks: list[bytes]
 
     # Rolling plain-text summary of pruned (evicted) messages.
-    # Injected by chat_node as a context hint so the LLM retains earlier context.
+    # Prepended to the system prompt by chat_node on every turn so the LLM
+    # retains context that has scrolled out of the active window.
     chat_summary: str

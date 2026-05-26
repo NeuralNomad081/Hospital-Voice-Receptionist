@@ -9,6 +9,7 @@ Nodes:
 
 import logging
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from langchain_core.messages import AIMessage, SystemMessage
 from langgraph.prebuilt import ToolNode
@@ -49,6 +50,8 @@ _llm = ChatGoogleGenerativeAI(
     model=settings.llm_model,
     google_api_key=settings.google_api_key,
     temperature=0.3,
+    timeout=settings.llm_call_timeout_seconds,
+    max_retries=2,
 )
 _llm_with_tools = _llm.bind_tools(_tools)
 
@@ -72,10 +75,10 @@ SYSTEM_PROMPT = (
     "  5. Rescheduling an existing appointment (use gcal_edit_appointment with the Event ID from gcal_list_appointments)\n"
     "  6. Cancelling an appointment (confirm with the patient first, then use gcal_cancel_appointment)\n\n"
     "IMPORTANT WORKFLOW FOR NEW BOOKINGS:\n"
-    "  Step 1 – Use check_availability to find an open slot.\n"
-    "  Step 2 – Confirm the slot and patient name with the patient.\n"
-    "  Step 3 – Call book_appointment to record the booking in the database.\n"
-    "  Step 4 – Immediately call gcal_book_appointment to add the event to Google Calendar.\n"
+    "  Step 1 – Use check_availability to find an open slot. Each slot is reserved for ~90 seconds.\n"
+    "  Step 2 – Confirm the slot and patient name with the patient quickly.\n"
+    "  Step 3 – Call book_appointment(slot_id, patient_name). The result includes 'Doctor ID: N'.\n"
+    "  Step 4 – Immediately call gcal_book_appointment, passing doctor_id=N from step 3.\n"
     "  Step 5 – Share the Google Calendar Event ID with the patient for future reference.\n\n"
     "Always be concise, warm, and empathetic. If a patient mentions a medical emergency, "
     "immediately direct them to call 911 or go to the emergency room. "
@@ -93,9 +96,10 @@ def _build_system_message(chat_summary: str = "") -> SystemMessage:
     Called fresh on every turn so the LLM always has an accurate clock.
     If a chat_summary is provided, it is appended to the prompt.
     """
-    now = datetime.now()
+    tz = ZoneInfo(settings.hospital_timezone)
+    now = datetime.now(tz)
     date_str = now.strftime("%A, %d %B %Y")   # e.g. "Saturday, 25 May 2025"
-    time_str = now.strftime("%I:%M %p")        # e.g. "12:30 PM"
+    time_str = now.strftime("%I:%M %p %Z")
     
     content = (
         f"{SYSTEM_PROMPT}\n\n"
