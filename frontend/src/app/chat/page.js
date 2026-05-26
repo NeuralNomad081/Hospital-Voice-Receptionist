@@ -3,28 +3,49 @@
 import { useVoiceAssistant } from '../../hooks/useVoiceAssistant';
 import { UserButton } from '@clerk/nextjs';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 
-// Safe markdown renderer
-function renderMarkdown(text) {
-  let s = text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-  s = s.replace(/^### (.+)$/gm, "<strong class='md-h3'>$1</strong>");
-  s = s.replace(/^## (.+)$/gm,  "<strong class='md-h2'>$1</strong>");
-  s = s.replace(/^# (.+)$/gm,   "<strong class='md-h1'>$1</strong>");
-  s = s.replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>");
-  s = s.replace(/\*\*(.+?)\*\*/g,     "<strong>$1</strong>");
-  s = s.replace(/\*(.+?)\*/g,         "<em>$1</em>");
-  s = s.replace(/`(.+?)`/g, "<code>$1</code>");
-  s = s.replace(/^[ \t]*[-*+] (.+)$/gm, "<div class='md-li'>$1</div>");
-  s = s.replace(/^[ \t]*(\d+)\. (.+)$/gm, "<div class='md-li'><span class='md-num'>$1.</span> $2</div>");
-  s = s.replace(/^&gt; (.+)$/gm, "<div class='md-blockquote'>$1</div>");
-  s = s.replace(/^[-*_]{3,}\s*$/gm, "<hr class='md-hr'>");
-  s = s.replace(/\n/g, "<br>");
-  return s;
+// XSS-safe renderer.
+// We never inject raw HTML. Markdown is parsed to a tiny AST of allowed nodes
+// and rendered as React elements. Inline emphasis is recognised; block-level
+// headings / lists / quotes / hr are intentionally rendered as plain text
+// to keep the surface minimal (the agent rarely needs them).
+function renderText(text) {
+  if (!text) return null;
+  const inline = (str, keyPrefix) => {
+    // Tokenise inline emphasis: **bold**, *italic*, `code`.
+    // Greedy match that handles non-overlapping tokens only.
+    const tokens = [];
+    const re = /(\*\*\*(.+?)\*\*\*)|(\*\*(.+?)\*\*)|(\*(.+?)\*)|(`(.+?)`)/g;
+    let lastIndex = 0;
+    let match;
+    let idx = 0;
+    while ((match = re.exec(str)) !== null) {
+      if (match.index > lastIndex) {
+        tokens.push(str.slice(lastIndex, match.index));
+      }
+      if (match[2] !== undefined) {
+        tokens.push(<strong key={`${keyPrefix}-bi-${idx++}`}><em>{match[2]}</em></strong>);
+      } else if (match[4] !== undefined) {
+        tokens.push(<strong key={`${keyPrefix}-b-${idx++}`}>{match[4]}</strong>);
+      } else if (match[6] !== undefined) {
+        tokens.push(<em key={`${keyPrefix}-i-${idx++}`}>{match[6]}</em>);
+      } else if (match[8] !== undefined) {
+        tokens.push(<code key={`${keyPrefix}-c-${idx++}`}>{match[8]}</code>);
+      }
+      lastIndex = re.lastIndex;
+    }
+    if (lastIndex < str.length) tokens.push(str.slice(lastIndex));
+    return tokens;
+  };
+
+  const lines = String(text).split('\n');
+  return lines.map((line, i) => (
+    <Fragment key={i}>
+      {inline(line, i)}
+      {i < lines.length - 1 ? <br /> : null}
+    </Fragment>
+  ));
 }
 
 // Live clock component
@@ -135,10 +156,7 @@ export default function ChatPage() {
               {messages.map((msg, i) => (
                 <div key={msg.id ?? i} className={`message message-${msg.role}`}>
                   <div className="avatar" aria-hidden="true">{msg.role === 'ai' ? 'AI' : 'You'}</div>
-                  <div
-                    className="bubble"
-                    dangerouslySetInnerHTML={{ __html: renderMarkdown(msg.text) }}
-                  />
+                  <div className="bubble">{renderText(msg.text)}</div>
                 </div>
               ))}
 
