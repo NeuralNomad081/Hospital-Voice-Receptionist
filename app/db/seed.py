@@ -6,7 +6,9 @@ Called automatically at startup if the DB is empty.
 
 import logging
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
+from app.config import settings
 from app.db.database import SessionLocal
 from app.db.models import AppointmentSlot, Doctor, Patient
 
@@ -31,7 +33,8 @@ def seed_if_empty():
 
         logger.info("Seeding database with sample doctors and slots...")
 
-        now = datetime.now().replace(minute=0, second=0, microsecond=0)
+        tz = ZoneInfo(settings.hospital_timezone)
+        now = datetime.now(tz).replace(minute=0, second=0, microsecond=0)
 
         for doc_data in DOCTORS:
             doctor = Doctor(**doc_data)
