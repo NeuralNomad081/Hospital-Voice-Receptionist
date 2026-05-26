@@ -10,15 +10,14 @@ create_event(...)             → str  (event ID)
 update_event(event_id, ...)   → str  (event ID)
 delete_event(event_id)        → None
 
-Setup
------
-1. In Google Cloud Console create a Service Account and download its JSON key.
-2. Save the key as `credentials.json` in the project root (or set GOOGLE_CREDENTIALS_FILE).
-3. Share the hospital calendar with the service account's email address
-   (give it "Make changes to events" permission).
-4. Set GOOGLE_CALENDAR_ID in .env to the target calendar's ID.
+Credentials are loaded from `GOOGLE_CREDENTIALS_JSON` (raw or base64-encoded
+JSON) when set — preferred for serverless. Falls back to the
+`GOOGLE_CREDENTIALS_FILE` path for local dev.
 """
 
+import base64
+import binascii
+import json
 import logging
 import os
 from datetime import datetime, timedelta, timezone
@@ -29,92 +28,140 @@ from google.oauth2 import service_account
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
+from app.cache import get_redis_client
 from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-# Scopes required for full calendar read/write access
 _SCOPES = ["https://www.googleapis.com/auth/calendar"]
 
+# Maintain a per-cache-prefix index in Redis so we can invalidate without KEYS scan.
+_CACHE_PREFIX = "calendar"
+_INDEX_KEY = "calendar_keys_index"
+_CACHE_TTL_SECONDS = 300
 
-# ---------------------------------------------------------------------------
-# Authentication
-# ---------------------------------------------------------------------------
+
+def _load_service_account_info() -> dict:
+    """
+    Resolve service-account credentials in priority order:
+      1. GOOGLE_CREDENTIALS_JSON env (raw JSON or base64-encoded JSON).
+      2. GOOGLE_CREDENTIALS_FILE path on disk.
+    """
+    raw = (settings.google_credentials_json or "").strip()
+    if raw:
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError:
+            pass
+        try:
+            decoded = base64.b64decode(raw, validate=True).decode("utf-8")
+            return json.loads(decoded)
+        except (binascii.Error, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise RuntimeError("GOOGLE_CREDENTIALS_JSON is not valid JSON or base64-JSON.") from exc
+
+    creds_path = settings.google_credentials_file
+    if not os.path.isabs(creds_path):
+        creds_path = os.path.join(os.getcwd(), creds_path)
+    if not os.path.exists(creds_path):
+        raise FileNotFoundError(
+            f"Google Calendar credentials not found at: {creds_path}. "
+            "Set GOOGLE_CREDENTIALS_JSON (preferred) or GOOGLE_CREDENTIALS_FILE."
+        )
+    with open(creds_path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
 
 @lru_cache(maxsize=1)
 def get_calendar_service():
-    """
-    Build and return an authenticated Google Calendar API service object.
-
-    Uses a Service Account JSON key file specified by settings.google_credentials_file.
-    The result is cached for the lifetime of the process — no repeated I/O.
-
-    Raises:
-        FileNotFoundError: if the credentials file does not exist.
-        google.auth.exceptions.MalformedError: if the JSON is not a valid service account key.
-    """
-    creds_path = settings.google_credentials_file
-
-    # Resolve relative paths from the project root (cwd)
-    if not os.path.isabs(creds_path):
-        creds_path = os.path.join(os.getcwd(), creds_path)
-
-    if not os.path.exists(creds_path):
-        raise FileNotFoundError(
-            f"Google Calendar credentials file not found at: {creds_path}\n"
-            "Please download a Service Account JSON key from Google Cloud Console and "
-            "set GOOGLE_CREDENTIALS_FILE in your .env file."
-        )
-
-    credentials = service_account.Credentials.from_service_account_file(
-        creds_path, scopes=_SCOPES
-    )
+    """Authenticated Google Calendar API service, cached for the process lifetime."""
+    info = _load_service_account_info()
+    credentials = service_account.Credentials.from_service_account_info(info, scopes=_SCOPES)
+    # cache_discovery=False because the file-based discovery cache requires
+    # oauth2client<4.0.0, which we don't ship. The googleapiclient service object
+    # itself is cached for the process lifetime via `lru_cache` on this function,
+    # so the discovery doc is only fetched once per worker anyway.
     service = build("calendar", "v3", credentials=credentials, cache_discovery=False)
-    logger.info("Google Calendar service initialised (calendar_id=%s)", settings.google_calendar_id)
+    logger.info("Google Calendar service initialised (calendar_id=%s).", settings.google_calendar_id)
     return service
 
 
-# ---------------------------------------------------------------------------
-# Helper
-# ---------------------------------------------------------------------------
-
 def _iso(dt: datetime) -> str:
-    """Convert a datetime to RFC 3339 string (UTC-aware)."""
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt.isoformat()
+
+
+def _cache_get(key: str):
+    client = get_redis_client()
+    if client is None:
+        return None
+    try:
+        cached = client.get(key)
+        return json.loads(cached) if cached else None
+    except Exception as exc:
+        logger.warning("Redis read failed for %s: %s", key, exc)
+        return None
+
+
+def _cache_set(key: str, value, ttl: int = _CACHE_TTL_SECONDS) -> None:
+    client = get_redis_client()
+    if client is None:
+        return
+    try:
+        client.setex(key, ttl, json.dumps(value))
+        client.sadd(_INDEX_KEY, key)
+    except Exception as exc:
+        logger.warning("Redis write failed for %s: %s", key, exc)
+
+
+def _cache_invalidate(prefix: str) -> None:
+    """Delete every tracked key with the given prefix without a KEYS scan."""
+    client = get_redis_client()
+    if client is None:
+        return
+    try:
+        tracked = client.smembers(_INDEX_KEY)
+        to_delete = [k for k in (tracked or set()) if k.decode("utf-8").startswith(prefix)]
+        if to_delete:
+            client.delete(*to_delete)
+            client.srem(_INDEX_KEY, *to_delete)
+    except Exception as exc:
+        logger.warning("Redis cache invalidation failed for prefix %s: %s", prefix, exc)
 
 
 # ---------------------------------------------------------------------------
 # Public CRUD functions
 # ---------------------------------------------------------------------------
 
-def list_upcoming_events(days_ahead: int = 7) -> list[dict]:
-    """
-    Return all events in the hospital calendar for the next `days_ahead` days.
-
-    Each returned dict has keys:
-        id, summary, description, start, end, htmlLink
-    """
-    service = get_calendar_service()
+def list_upcoming_events(days_ahead: int = 7, patient_id: Optional[str] = None) -> list[dict]:
+    """Return events in the hospital calendar for the next `days_ahead` days."""
     now = datetime.now(timezone.utc)
     time_max = now + timedelta(days=days_ahead)
 
+    scope = patient_id or "global"
+    cache_key = f"{_CACHE_PREFIX}:{scope}:{days_ahead}"
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        logger.debug("list_upcoming_events cache hit (%s)", cache_key)
+        return cached
+
+    service = get_calendar_service()
     try:
-        result = (
-            service.events()
-            .list(
-                calendarId=settings.google_calendar_id,
-                timeMin=_iso(now),
-                timeMax=_iso(time_max),
-                singleEvents=True,
-                orderBy="startTime",
-                maxResults=20,
-            )
-            .execute()
+        kwargs = dict(
+            calendarId=settings.google_calendar_id,
+            timeMin=_iso(now),
+            timeMax=_iso(time_max),
+            singleEvents=True,
+            orderBy="startTime",
+            maxResults=50,
         )
+        if patient_id:
+            kwargs["privateExtendedProperty"] = f"patient_id={patient_id}"
+
+        result = service.events().list(**kwargs).execute()
         events = result.get("items", [])
         logger.info("list_upcoming_events: %d events returned", len(events))
+        _cache_set(cache_key, events)
         return events
     except HttpError as exc:
         logger.error("Google Calendar API error in list_upcoming_events: %s", exc)
@@ -128,21 +175,9 @@ def create_event(
     description: str = "",
     location: str = "City General Hospital",
     attendee_email: Optional[str] = None,
+    patient_id: Optional[str] = None,
+    doctor_id: Optional[int] = None,
 ) -> str:
-    """
-    Create a new calendar event.
-
-    Args:
-        summary:        Event title, e.g. "Appointment – Dr. Smith (Cardiology)"
-        start_dt:       Start datetime (timezone-aware preferred).
-        end_dt:         End datetime.
-        description:    Optional notes / booking details.
-        location:       Defaults to the hospital name.
-        attendee_email: Optional patient email to invite.
-
-    Returns:
-        The new event's Google Calendar event ID (str).
-    """
     service = get_calendar_service()
 
     event_body: dict = {
@@ -154,23 +189,30 @@ def create_event(
         "reminders": {
             "useDefault": False,
             "overrides": [
-                {"method": "email", "minutes": 24 * 60},   # 1 day before
-                {"method": "popup", "minutes": 60},         # 1 hour before
+                {"method": "email", "minutes": 24 * 60},
+                {"method": "popup", "minutes": 60},
             ],
         },
     }
-
     if attendee_email:
         event_body["attendees"] = [{"email": attendee_email}]
 
+    private_props: dict = {}
+    if patient_id:
+        private_props["patient_id"] = patient_id
+    if doctor_id is not None:
+        private_props["doctor_id"] = str(doctor_id)
+    if private_props:
+        event_body["extendedProperties"] = {"private": private_props}
+
     try:
-        created = (
-            service.events()
-            .insert(calendarId=settings.google_calendar_id, body=event_body)
-            .execute()
-        )
+        created = service.events().insert(calendarId=settings.google_calendar_id, body=event_body).execute()
         event_id = created.get("id", "")
-        logger.info("create_event: created event id=%s summary=%r", event_id, summary)
+        logger.info("create_event: created event id=%s", event_id)
+
+        if patient_id:
+            _cache_invalidate(f"{_CACHE_PREFIX}:{patient_id}:")
+        _cache_invalidate(f"{_CACHE_PREFIX}:global:")
         return event_id
     except HttpError as exc:
         logger.error("Google Calendar API error in create_event: %s", exc)
@@ -184,20 +226,6 @@ def update_event(
     end_dt: Optional[datetime] = None,
     description: Optional[str] = None,
 ) -> str:
-    """
-    Patch an existing calendar event with the provided fields.
-    Only non-None arguments are applied (partial update).
-
-    Args:
-        event_id:    Google Calendar event ID to update.
-        summary:     New event title (optional).
-        start_dt:    New start datetime (optional).
-        end_dt:      New end datetime (optional).
-        description: New description/notes (optional).
-
-    Returns:
-        The updated event's ID (same as event_id).
-    """
     service = get_calendar_service()
 
     patch_body: dict = {}
@@ -215,16 +243,11 @@ def update_event(
         return event_id
 
     try:
-        updated = (
-            service.events()
-            .patch(
-                calendarId=settings.google_calendar_id,
-                eventId=event_id,
-                body=patch_body,
-            )
-            .execute()
-        )
+        updated = service.events().patch(
+            calendarId=settings.google_calendar_id, eventId=event_id, body=patch_body
+        ).execute()
         logger.info("update_event: updated event id=%s", event_id)
+        _cache_invalidate(f"{_CACHE_PREFIX}:")
         return updated.get("id", event_id)
     except HttpError as exc:
         logger.error("Google Calendar API error in update_event: %s", exc)
@@ -232,19 +255,11 @@ def update_event(
 
 
 def delete_event(event_id: str) -> None:
-    """
-    Delete (cancel) a calendar event by its ID.
-
-    Args:
-        event_id: Google Calendar event ID to delete.
-    """
     service = get_calendar_service()
     try:
-        service.events().delete(
-            calendarId=settings.google_calendar_id,
-            eventId=event_id,
-        ).execute()
+        service.events().delete(calendarId=settings.google_calendar_id, eventId=event_id).execute()
         logger.info("delete_event: deleted event id=%s", event_id)
+        _cache_invalidate(f"{_CACHE_PREFIX}:")
     except HttpError as exc:
         logger.error("Google Calendar API error in delete_event: %s", exc)
         raise
