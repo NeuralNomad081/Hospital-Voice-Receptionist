@@ -1,0 +1,253 @@
+'use client';
+
+import { useVoiceAssistant } from '../../hooks/useVoiceAssistant';
+import { UserButton } from '@clerk/nextjs';
+import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
+
+// Safe markdown renderer
+function renderMarkdown(text) {
+  let s = text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+  s = s.replace(/^### (.+)$/gm, "<strong class='md-h3'>$1</strong>");
+  s = s.replace(/^## (.+)$/gm,  "<strong class='md-h2'>$1</strong>");
+  s = s.replace(/^# (.+)$/gm,   "<strong class='md-h1'>$1</strong>");
+  s = s.replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>");
+  s = s.replace(/\*\*(.+?)\*\*/g,     "<strong>$1</strong>");
+  s = s.replace(/\*(.+?)\*/g,         "<em>$1</em>");
+  s = s.replace(/`(.+?)`/g, "<code>$1</code>");
+  s = s.replace(/^[ \t]*[-*+] (.+)$/gm, "<div class='md-li'>$1</div>");
+  s = s.replace(/^[ \t]*(\d+)\. (.+)$/gm, "<div class='md-li'><span class='md-num'>$1.</span> $2</div>");
+  s = s.replace(/^&gt; (.+)$/gm, "<div class='md-blockquote'>$1</div>");
+  s = s.replace(/^[-*_]{3,}\s*$/gm, "<hr class='md-hr'>");
+  s = s.replace(/\n/g, "<br>");
+  return s;
+}
+
+// Live clock component
+function LiveClock() {
+  const [time, setTime] = useState('');
+
+  useEffect(() => {
+    function update() {
+      const now = new Date();
+      const date = now.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+      const t = now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      setTime(`${date}  •  ${t}`);
+    }
+    update();
+    const id = setInterval(update, 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  return (
+    <span className="session-clock" aria-label="Current time">{time}</span>
+  );
+}
+
+// VAD status label inside the ring
+function VADStatusLabel({ vadStatus }) {
+  if (vadStatus === 'loading') return 'Initialising…';
+  if (vadStatus === 'listening') return 'Auto-detecting voice…';
+  if (vadStatus === 'speech') return 'Voice detected!';
+  if (vadStatus === 'error') return 'VAD error — check mic';
+  return 'Starting VAD…';
+}
+
+export default function ChatPage() {
+  const {
+    status,
+    statusState,
+    transcript,
+    messages,
+    isRecording,
+    isTyping,
+    isBusy,
+    isVADMode,
+    vadStatus,
+    startRecording,
+    stopRecording,
+    toggleVADMode,
+    startNewSession,
+  } = useVoiceAssistant();
+
+  const chatEndRef = useRef(null);
+
+  // Auto-scroll to bottom when new messages arrive
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isTyping]);
+
+  const micDisabled = isBusy && !isRecording;
+
+  // In VAD mode the ring pulses continuously; show 'speech' state brighter
+  const isVADSpeech = isVADMode && vadStatus === 'speech';
+  const isVADListening = isVADMode && (vadStatus === 'listening' || vadStatus === 'loading');
+
+  return (
+    <>
+      <div className="bg-orbs" aria-hidden="true">
+        <div className="orb orb-1"></div>
+        <div className="orb orb-2"></div>
+        <div className="orb orb-3"></div>
+      </div>
+
+      <div id="app-content" className="app-visible">
+        <header className="site-header">
+          <div className="header-inner">
+            <Link href="/" className="logo">
+              <div className="logo-icon" aria-hidden="true">✚</div>
+              <span>City General Hospital</span>
+            </Link>
+
+            <div className={`status-badge ${statusState}`} id="status-badge" aria-live="polite">
+              <span className="status-dot"></span>
+              <span id="status-text">{status}</span>
+            </div>
+
+            <div className="session-bar">
+              <LiveClock />
+              <button
+                className="new-session-btn"
+                id="new-session-btn"
+                title="Start a new conversation"
+                onClick={startNewSession}
+              >
+                New Session
+              </button>
+              <UserButton afterSignOutUrl="/" />
+            </div>
+          </div>
+        </header>
+
+        <main className="main-content">
+          <section className="hero" aria-labelledby="hero-heading">
+            <h1 id="hero-heading">AI Receptionist</h1>
+            <p className="hero-sub">Ask about departments, hours, or book an appointment — just speak.</p>
+          </section>
+
+          {/* Chat Window */}
+          <div className="chat-card" role="log" aria-label="Conversation" aria-live="polite">
+            <div className="chat-messages" id="chat-messages">
+              {messages.map((msg, i) => (
+                <div key={msg.id ?? i} className={`message message-${msg.role}`}>
+                  <div className="avatar" aria-hidden="true">{msg.role === 'ai' ? 'AI' : 'You'}</div>
+                  <div
+                    className="bubble"
+                    dangerouslySetInnerHTML={{ __html: renderMarkdown(msg.text) }}
+                  />
+                </div>
+              ))}
+
+              {isTyping && (
+                <div className="message message-ai typing" id="typing-indicator">
+                  <div className="avatar" aria-hidden="true">AI</div>
+                  <div className="bubble">
+                    <div className="typing-dots">
+                      <span></span><span></span><span></span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div ref={chatEndRef} />
+            </div>
+          </div>
+
+          {/* Microphone / VAD Controls */}
+          <div className="controls">
+
+            {/* VAD mode toggle pill — sits above the mic button */}
+            <button
+              id="vad-toggle-btn"
+              className={`vad-toggle-pill${isVADMode ? ' vad-active' : ''}`}
+              onClick={toggleVADMode}
+              aria-pressed={isVADMode}
+              title={isVADMode ? 'Turn off auto-detection (switch to push-to-talk)' : 'Turn on auto voice detection (hands-free)'}
+            >
+              <span className={`vad-pill-dot${isVADMode ? ' pulsing' : ''}`} aria-hidden="true"></span>
+              {isVADMode ? 'VAD: ON' : 'VAD: OFF'}
+            </button>
+
+            {/* Waveform ring — always visible but animated differently per mode */}
+            <div
+              className={`waveform-ring${isRecording || isVADSpeech ? ' recording' : ''}${isVADListening ? ' vad-listening' : ''}`}
+              id="waveform-ring"
+              aria-hidden="true"
+            >
+              <div className="ring r1"></div>
+              <div className="ring r2"></div>
+              <div className="ring r3"></div>
+            </div>
+
+            {/* Push-to-talk button — hidden when VAD is active */}
+            {!isVADMode ? (
+              <button
+                className={`mic-btn${isRecording ? ' is-recording' : ''}`}
+                id="mic-btn"
+                aria-label="Hold to record your question"
+                aria-pressed={isRecording}
+                disabled={micDisabled}
+                onPointerDown={(e) => { e.preventDefault(); startRecording(); }}
+                onPointerUp={stopRecording}
+                onPointerLeave={() => { if (isRecording) stopRecording(); }}
+                onKeyDown={(e) => {
+                  if ((e.key === " " || e.key === "Enter") && !isRecording) {
+                    e.preventDefault();
+                    startRecording();
+                  }
+                }}
+                onKeyUp={(e) => {
+                  if ((e.key === " " || e.key === "Enter") && isRecording) {
+                    e.preventDefault();
+                    stopRecording();
+                  }
+                }}
+              >
+                <svg className="mic-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 1a4 4 0 0 1 4 4v6a4 4 0 0 1-8 0V5a4 4 0 0 1 4-4zm7 10a7 7 0 0 1-14 0H3a9 9 0 0 0 8 8.94V22h2v-2.06A9 9 0 0 0 21 11h-2z"/>
+                </svg>
+                <span className="mic-label">
+                  {isRecording ? "Recording…" : isBusy ? "Processing…" : "Hold to Speak"}
+                </span>
+              </button>
+            ) : (
+              /* VAD active display — shows current VAD state instead of the button */
+              <div
+                className={`vad-live-indicator${isVADSpeech ? ' vad-speech' : ''}`}
+                id="vad-live-indicator"
+                role="status"
+                aria-live="polite"
+                aria-label={`VAD status: ${vadStatus}`}
+              >
+                <svg className="mic-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 1a4 4 0 0 1 4 4v6a4 4 0 0 1-8 0V5a4 4 0 0 1 4-4zm7 10a7 7 0 0 1-14 0H3a9 9 0 0 0 8 8.94V22h2v-2.06A9 9 0 0 0 21 11h-2z"/>
+                </svg>
+                <span className="mic-label">
+                  <VADStatusLabel vadStatus={vadStatus} />
+                </span>
+              </div>
+            )}
+
+            <p className="hint" id="hint-text">
+              {isVADMode
+                ? 'Hands-free mode — speak naturally, the AI will respond automatically.'
+                : 'Press and hold the button, then release when done speaking.'}
+            </p>
+          </div>
+
+          {/* Transcript display */}
+          {transcript && (
+            <div className="transcript-box" id="transcript-box" aria-live="assertive">
+              <span className="transcript-label">You said:</span>
+              <span id="transcript-text">{transcript}</span>
+            </div>
+          )}
+        </main>
+      </div>
+    </>
+  );
+}

@@ -706,3 +706,628 @@ section h2 {
   .hero h1 { font-size: 2rem; }
   section h2 { font-size: 1.65rem; }
 }
+
+/* =========================================================
+   CSS Design System — Voice AI Receptionist
+   Dark mode, glassmorphism, micro-animations
+   ========================================================= */
+
+/* ---------- Tokens ---------- */
+:root {
+  --clr-bg:           hsl(220 20% 7%);
+  --clr-surface:      hsl(220 18% 11%);
+  --clr-glass:        hsla(220 18% 16% / 0.6);
+  --clr-border:       hsla(220 18% 60% / 0.12);
+  --clr-accent:       hsl(198 96% 58%);
+  --clr-accent-glow:  hsla(198 96% 58% / 0.35);
+  --clr-accent2:      hsl(262 83% 70%);
+  --clr-danger:       hsl(0 82% 65%);
+  --clr-text:         hsl(220 15% 92%);
+  --clr-muted:        hsl(220 10% 55%);
+  --clr-ai-bubble:    hsla(198 60% 18% / 0.55);
+  --clr-user-bubble:  hsla(262 50% 20% / 0.55);
+
+  --radius-card:  1.25rem;
+  --radius-pill:  999px;
+  --radius-msg:   1rem;
+
+  --shadow-card:  0 8px 40px hsla(220 20% 2% / 0.6);
+  --shadow-glow:  0 0 40px var(--clr-accent-glow);
+
+  --font: 'Inter', system-ui, sans-serif;
+  --transition: 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ---------- Reset ---------- */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: var(--font);
+  background-color: var(--clr-bg);
+  color: var(--clr-text);
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+}
+
+/* ---------- Clerk Auth Overlay ---------- */
+.auth-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 9000;
+  background: var(--clr-bg);
+  /* center the Clerk sign-in card */
+  justify-content: center;
+  align-items: center;
+}
+.auth-overlay.active {
+  display: flex;
+  animation: auth-fade-in 0.4s ease both;
+}
+@keyframes auth-fade-in {
+  from { opacity: 0; transform: scale(0.97); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+/* ---------- App visibility ---------- */
+.app-hidden { display: none; }
+.app-visible {
+  display: contents;
+  animation: app-fade-in 0.45s ease both;
+}
+@keyframes app-fade-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* ---------- Background Orbs ---------- */
+.bg-orbs {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  opacity: 0.18;
+  animation: drift 18s ease-in-out infinite alternate;
+}
+.orb-1 {
+  width: 600px; height: 600px;
+  background: hsl(198 96% 50%);
+  top: -200px; left: -200px;
+  animation-duration: 22s;
+}
+.orb-2 {
+  width: 500px; height: 500px;
+  background: hsl(262 83% 65%);
+  bottom: -150px; right: -150px;
+  animation-duration: 18s; animation-delay: -6s;
+}
+.orb-3 {
+  width: 350px; height: 350px;
+  background: hsl(198 80% 70%);
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  animation-duration: 14s; animation-delay: -3s;
+}
+@keyframes drift {
+  from { transform: translate(0, 0) scale(1); }
+  to   { transform: translate(40px, 30px) scale(1.08); }
+}
+
+/* ---------- Header ---------- */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  backdrop-filter: blur(20px);
+  background: hsla(220 18% 8% / 0.75);
+  border-bottom: 1px solid var(--clr-border);
+  padding: 0.75rem 1.5rem;
+}
+.header-inner {
+  max-width: 800px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 600;
+  font-size: 1rem;
+  letter-spacing: -0.01em;
+}
+.logo-icon {
+  width: 32px; height: 32px;
+  display: grid; place-items: center;
+  background: linear-gradient(135deg, var(--clr-accent), var(--clr-accent2));
+  border-radius: 8px;
+  font-size: 1rem;
+  color: #fff;
+}
+.status-badge {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.78rem;
+  color: var(--clr-muted);
+  background: var(--clr-glass);
+  border: 1px solid var(--clr-border);
+  backdrop-filter: blur(8px);
+  padding: 0.3rem 0.75rem;
+  border-radius: var(--radius-pill);
+  transition: color var(--transition);
+}
+.status-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: hsl(142 71% 50%);
+  animation: pulse-dot 2.2s ease-in-out infinite;
+}
+.status-badge.busy .status-dot  { background: var(--clr-accent); }
+.status-badge.recording .status-dot { background: var(--clr-danger); animation: none; }
+.status-badge.error .status-dot { background: var(--clr-danger); }
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.5; transform: scale(0.85); }
+}
+
+/* Session bar: clock + new-session button */
+.session-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.session-clock {
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--clr-muted);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.new-session-btn {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.28rem 0.65rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--clr-border);
+  background: transparent;
+  color: var(--clr-muted);
+  cursor: pointer;
+  transition: color var(--transition), border-color var(--transition), background var(--transition);
+  white-space: nowrap;
+}
+.new-session-btn:hover {
+  color: var(--clr-accent);
+  border-color: var(--clr-accent);
+  background: hsla(198 96% 58% / 0.08);
+}
+
+/* ---------- Main ---------- */
+.main-content {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  max-width: 800px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 3rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+}
+
+/* ---------- Hero ---------- */
+.hero { text-align: center; }
+.hero h1 {
+  font-size: clamp(2rem, 5vw, 3rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  background: linear-gradient(135deg, var(--clr-accent) 0%, var(--clr-accent2) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  line-height: 1.1;
+  margin-bottom: 0.5rem;
+}
+.hero-sub {
+  font-size: 1rem;
+  color: var(--clr-muted);
+  font-weight: 400;
+}
+
+/* ---------- Chat Card ---------- */
+.chat-card {
+  background: var(--clr-glass);
+  border: 1px solid var(--clr-border);
+  border-radius: var(--radius-card);
+  backdrop-filter: blur(20px);
+  box-shadow: var(--shadow-card);
+  padding: 1.25rem;
+  min-height: 280px;
+  max-height: 420px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  scroll-behavior: smooth;
+}
+.chat-card::-webkit-scrollbar { width: 4px; }
+.chat-card::-webkit-scrollbar-track { background: transparent; }
+.chat-card::-webkit-scrollbar-thumb { background: var(--clr-border); border-radius: 2px; }
+
+/* ---------- Messages ---------- */
+.chat-messages { display: flex; flex-direction: column; gap: 0.85rem; }
+
+.message {
+  display: flex;
+  gap: 0.65rem;
+  align-items: flex-start;
+  animation: msg-in 260ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes msg-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to   { opacity: 1; transform: none; }
+}
+.message-user { flex-direction: row-reverse; }
+
+.avatar {
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  font-size: 0.65rem;
+  font-weight: 700;
+  flex-shrink: 0;
+  letter-spacing: 0.02em;
+}
+.message-ai .avatar {
+  background: linear-gradient(135deg, var(--clr-accent), var(--clr-accent2));
+  color: #fff;
+}
+.message-user .avatar {
+  background: hsla(262 83% 60% / 0.25);
+  border: 1px solid hsla(262 83% 60% / 0.35);
+  color: var(--clr-accent2);
+}
+
+.bubble {
+  padding: 0.65rem 0.95rem;
+  border-radius: var(--radius-msg);
+  font-size: 0.92rem;
+  line-height: 1.55;
+  max-width: 80%;
+  word-break: break-word;
+}
+.message-ai .bubble {
+  background: var(--clr-ai-bubble);
+  border: 1px solid hsla(198 60% 50% / 0.15);
+  border-bottom-left-radius: 0.2rem;
+}
+.message-user .bubble {
+  background: var(--clr-user-bubble);
+  border: 1px solid hsla(262 50% 60% / 0.15);
+  border-bottom-right-radius: 0.2rem;
+  text-align: right;
+}
+
+/* Typing indicator */
+.typing .bubble { padding: 0.9rem 1rem; }
+.typing-dots { display: flex; gap: 4px; align-items: center; }
+.typing-dots span {
+  width: 6px; height: 6px;
+  background: var(--clr-accent);
+  border-radius: 50%;
+  animation: dot-bounce 1.2s ease-in-out infinite;
+}
+.typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+.typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes dot-bounce {
+  0%, 80%, 100% { transform: translateY(0); opacity: 0.5; }
+  40%           { transform: translateY(-6px); opacity: 1; }
+}
+
+/* ---------- Controls ---------- */
+.controls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+  position: relative;
+}
+
+/* Waveform rings */
+.waveform-ring {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px solid var(--clr-accent);
+  opacity: 0;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  transition: opacity var(--transition);
+}
+.recording .ring {
+  animation: ring-expand 1.8s ease-out infinite;
+}
+.ring.r1 { width: 120px; height: 120px; }
+.ring.r2 { width: 160px; height: 160px; animation-delay: 0.4s !important; }
+.ring.r3 { width: 200px; height: 200px; animation-delay: 0.8s !important; }
+@keyframes ring-expand {
+  0%   { transform: translate(-50%, -50%) scale(0.85); opacity: 0.7; }
+  100% { transform: translate(-50%, -50%) scale(1.25); opacity: 0; }
+}
+
+/* Mic button */
+.mic-btn {
+  position: relative;
+  width: 88px; height: 88px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  background: linear-gradient(145deg, var(--clr-surface), hsl(220 18% 15%));
+  box-shadow:
+    0 0 0 2px var(--clr-border),
+    var(--shadow-card);
+  transition:
+    transform var(--transition),
+    box-shadow var(--transition),
+    background var(--transition);
+  outline-offset: 4px;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+  user-select: none;
+}
+.mic-btn:hover:not(:disabled) {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 2px var(--clr-accent), var(--shadow-glow);
+}
+.mic-btn.is-recording {
+  background: linear-gradient(145deg, hsl(0 60% 20%), hsl(0 50% 15%));
+  box-shadow: 0 0 0 2px var(--clr-danger), 0 0 40px hsla(0 82% 65% / 0.4);
+  transform: scale(0.96);
+}
+.mic-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.mic-icon {
+  width: 28px; height: 28px;
+  fill: var(--clr-text);
+  transition: fill var(--transition);
+}
+.mic-btn.is-recording .mic-icon { fill: var(--clr-danger); }
+.mic-label {
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--clr-muted);
+  transition: color var(--transition);
+}
+.mic-btn.is-recording .mic-label { color: var(--clr-danger); }
+
+.hint {
+  font-size: 0.8rem;
+  color: var(--clr-muted);
+  text-align: center;
+  max-width: 280px;
+}
+
+/* ---------- Transcript ---------- */
+.transcript-box {
+  background: var(--clr-glass);
+  border: 1px solid var(--clr-border);
+  border-left: 3px solid var(--clr-accent);
+  border-radius: 0.75rem;
+  backdrop-filter: blur(12px);
+  padding: 0.75rem 1rem;
+  font-size: 0.88rem;
+  color: var(--clr-text);
+  animation: msg-in 260ms ease both;
+}
+.transcript-box[hidden] { display: none !important; }
+.transcript-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--clr-accent);
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+/* ---------- Markdown elements in chat bubbles ---------- */
+.bubble strong, .bubble .md-h1, .bubble .md-h2, .bubble .md-h3 {
+  font-weight: 600;
+  color: var(--clr-text);
+}
+.bubble .md-h1 { font-size: 1.05rem; }
+.bubble .md-h2 { font-size: 0.98rem; }
+.bubble .md-h3 { font-size: 0.93rem; }
+.bubble em  { font-style: italic; opacity: 0.9; }
+.bubble code {
+  font-family: "Roboto Mono", monospace;
+  font-size: 0.82rem;
+  background: hsla(220 18% 8% / 0.5);
+  border: 1px solid var(--clr-border);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+}
+.bubble .md-li {
+  padding: 0.15rem 0 0.15rem 1rem;
+  position: relative;
+  line-height: 1.5;
+}
+.bubble .md-li::before {
+  content: "•";
+  position: absolute;
+  left: 0.2rem;
+  color: var(--clr-accent);
+}
+.bubble .md-li .md-num {
+  position: absolute;
+  left: 0;
+  color: var(--clr-accent);
+}
+.bubble .md-blockquote {
+  border-left: 3px solid var(--clr-accent);
+  padding-left: 0.6rem;
+  margin: 0.25rem 0;
+  opacity: 0.8;
+  font-style: italic;
+}
+.bubble .md-hr {
+  border: none;
+  border-top: 1px solid var(--clr-border);
+  margin: 0.5rem 0;
+}
+
+/* ---------- Utilities ---------- */
+@media (max-width: 480px) {
+  .mic-btn { width: 76px; height: 76px; }
+  .mic-icon { width: 24px; height: 24px; }
+}
+
+/* =========================================================
+   VAD — Voice Activity Detection UI
+   ========================================================= */
+
+/* ── Toggle Pill ─────────────────────────────────────────── */
+.vad-toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 1rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--clr-border);
+  background: var(--clr-glass);
+  backdrop-filter: blur(12px);
+  color: var(--clr-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    border-color var(--transition),
+    color var(--transition),
+    background var(--transition),
+    box-shadow var(--transition),
+    transform var(--transition);
+  margin-bottom: 0.75rem;
+}
+.vad-toggle-pill:hover {
+  border-color: var(--clr-border-hover);
+  color: var(--clr-text);
+  transform: translateY(-1px);
+}
+.vad-toggle-pill:active { transform: scale(0.97); }
+
+/* Active (ON) state */
+.vad-toggle-pill.vad-active {
+  border-color: hsla(142 71% 50% / 0.55);
+  background: hsla(142 71% 50% / 0.1);
+  color: hsl(142 71% 60%);
+  box-shadow: 0 0 18px hsla(142 71% 50% / 0.2);
+}
+
+/* Small dot inside the pill */
+.vad-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--clr-muted);
+  flex-shrink: 0;
+  transition: background var(--transition);
+}
+.vad-toggle-pill.vad-active .vad-pill-dot {
+  background: hsl(142 71% 55%);
+}
+.vad-pill-dot.pulsing {
+  animation: vad-dot-pulse 1.6s ease-in-out infinite;
+}
+@keyframes vad-dot-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.4; transform: scale(0.65); }
+}
+
+/* ── Waveform ring — VAD listening mode ─────────────────── */
+/* A slow, gentle pulse to show "always listening" */
+.waveform-ring.vad-listening .ring {
+  animation: vad-ring-breathe 2.4s ease-in-out infinite;
+  border-color: hsla(142 71% 50% / 0.4);
+}
+.waveform-ring.vad-listening .ring.r2 { animation-delay: 0.5s; }
+.waveform-ring.vad-listening .ring.r3 { animation-delay: 1s; }
+
+@keyframes vad-ring-breathe {
+  0%, 100% { transform: scale(1);    opacity: 0.35; }
+  50%       { transform: scale(1.18); opacity: 0.15; }
+}
+
+/* ── VAD live indicator (replaces mic button when VAD is ON) ── */
+.vad-live-indicator {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: hsla(142 71% 50% / 0.08);
+  border: 2px solid hsla(142 71% 50% / 0.3);
+  justify-content: center;
+  cursor: default;
+  transition: border-color var(--transition), background var(--transition), box-shadow var(--transition);
+}
+.vad-live-indicator .mic-icon {
+  fill: hsl(142 71% 60%);
+  width: 26px;
+  height: 26px;
+  opacity: 0.85;
+}
+.vad-live-indicator .mic-label {
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: hsl(142 71% 60%);
+  letter-spacing: 0.03em;
+  text-align: center;
+  line-height: 1.2;
+}
+
+/* Speech detected — bright highlight */
+.vad-live-indicator.vad-speech {
+  border-color: hsl(142 71% 50%);
+  background: hsla(142 71% 50% / 0.18);
+  box-shadow: 0 0 28px hsla(142 71% 50% / 0.4);
+  animation: vad-speech-flash 0.3s ease forwards;
+}
+@keyframes vad-speech-flash {
+  from { transform: scale(1); }
+  50%  { transform: scale(1.06); }
+  to   { transform: scale(1); }
+}
+.vad-live-indicator.vad-speech .mic-icon { opacity: 1; }
+
