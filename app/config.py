@@ -2,10 +2,29 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    # API Configuration
+    # Deploy mode — "development" relaxes some checks; "production" enforces them
+    env: str = "development"
+
+    # API Configuration — comma-separated list of allowed origins (no trailing slashes).
+    # In production at least one origin must be set; empty/wildcard rejected at startup.
     frontend_cors_origins: str = "http://localhost:3000"
+
+    # Per-user rate limit on /api/converse (slowapi syntax).
+    converse_rate_limit: str = "30/minute"
+
+    # Hard cap for inbound audio (bytes). Requests with Content-Length above this are rejected before reading.
+    max_audio_bytes: int = 10 * 1024 * 1024
+
+    # Per-turn LLM hard timeout (seconds). Outer wait_for cap.
+    llm_turn_timeout_seconds: int = 45
+
+    # Per-LLM-call timeout passed into ChatGoogleGenerativeAI.
+    llm_call_timeout_seconds: int = 30
+
+    # Hospital timezone — used by node clock + slot scheduler. Must be a valid IANA name.
+    hospital_timezone: str = "Asia/Kolkata"
 
     # Google AI
     google_api_key: str = ""
@@ -13,8 +32,10 @@ class Settings(BaseSettings):
     # LLM
     llm_model: str = "gemini-2.5-flash"
 
-    # Whisper STT
-    whisper_model: str = "base.en"
+    # STT (Groq Whisper API)
+    groq_api_key: str = ""
+    groq_stt_model: str = "whisper-large-v3-turbo"
+    groq_api_base: str = "https://api.groq.com/openai/v1"
 
     # TTS
     edge_tts_voice: str = "en-US-AriaNeural"
@@ -24,13 +45,50 @@ class Settings(BaseSettings):
 
     # Database
     db_url: str = "sqlite:///./receptionist.db"
+    redis_url: str = "redis://localhost:6379/0"
 
-    # Clerk Auth
+    # Clerk Auth — publishable key encodes the JWKS host; secret key is for backend Clerk SDK use.
     next_public_clerk_publishable_key: str = ""
     clerk_secret_key: str = ""
 
+    # Optional: expected audience claim for Clerk JWT. If empty, audience is not enforced
+    # (Clerk default templates don't issue `aud`). Keep empty unless you've configured a JWT template.
+    clerk_jwt_audience: str = ""
+
     # Google Calendar (Service Account)
-    google_credentials_file: str = "credentials.json"   # Path to service account JSON key file
-    google_calendar_id: str = "primary"                  # Set to your hospital calendar ID after creation
+    # Option 1 (local dev): point google_credentials_file at a JSON key file path.
+    # Option 2 (serverless): set GOOGLE_CREDENTIALS_JSON to raw JSON OR base64-encoded JSON.
+    google_credentials_file: str = "credentials.json"
+    google_credentials_json: str = ""
+    google_calendar_id: str = "primary"
+
 
 settings = Settings()
+
+
+def _validate_for_production() -> None:
+    """Fail loudly at startup if production env is missing required config."""
+    if settings.env.lower() != "production":
+        return
+    missing = []
+    if not settings.google_api_key:
+        missing.append("GOOGLE_API_KEY")
+    if not settings.groq_api_key:
+        missing.append("GROQ_API_KEY")
+    if not settings.next_public_clerk_publishable_key:
+        missing.append("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY")
+    origins = [o.strip() for o in settings.frontend_cors_origins.split(",") if o.strip()]
+    if not origins:
+        missing.append("FRONTEND_CORS_ORIGINS (must list at least one origin)")
+    if "*" in origins:
+        raise RuntimeError("FRONTEND_CORS_ORIGINS=* is not allowed in production (allow_credentials=True).")
+    if settings.db_url.startswith("sqlite"):
+        missing.append("DB_URL (sqlite is not allowed in production)")
+    if missing:
+        raise RuntimeError(f"Production config missing: {', '.join(missing)}")
+
+
+def get_allowed_origins() -> list[str]:
+    """Parse FRONTEND_CORS_ORIGINS, dropping empty entries. Never returns [''] or ['*']."""
+    origins = [o.strip() for o in settings.frontend_cors_origins.split(",") if o.strip()]
+    return [o for o in origins if o != "*"]
