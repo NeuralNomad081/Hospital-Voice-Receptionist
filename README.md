@@ -2,7 +2,7 @@
 
 A voice-first, stateful AI receptionist for a hospital. A patient signs in, holds a button (or lets a VAD detect speech), asks a question or books an appointment, and hears the assistant reply in near real time. A LangGraph orchestrator on Gemini 2.5 Flash drives the conversation, a Postgres + pgvector RAG layer answers policy questions, an appointment slot table handles bookings, and a bi-directional Google Calendar sync keeps things consistent for staff.
 
-This README is the design narrative — what I built, the pivots I made along the way, and why. The component-level diagrams live in [Architecture.md](Architecture.md). The full audit log lives in [AUDIT.md](AUDIT.md).
+This README is the design narrative — what I built, the pivots I made along the way, and why. The component-level diagrams live in [Architecture.md](Architecture.md).
 
 ---
 
@@ -12,7 +12,7 @@ Four constraints drove every call:
 
 1. **Voice latency that feels conversational** — sub-3-second turns on the happy path, no awkward dead air.
 2. **HIPAA-conscious by default** — patient audio never persists to disk, logs are PII-scrubbed, transcripts cross the network only once.
-3. **Cheap and serverless-deployable** — the option to put this on Vercel + Supabase + Upstash and pay near-zero at low traffic.
+3. **Cheap and serverless-deployable** — no long-running processes, no in-memory state, so it survives on free-tier managed Postgres/Redis at low traffic.
 4. **Stateful across multi-turn conversations** — the agent remembers earlier turns without dragging the whole transcript through the context window.
 
 Everything below is the consequence of one or more of these.
@@ -87,10 +87,6 @@ LangGraph's `MemorySaver` is what every tutorial uses. For a demo, fine. For any
 
 I swapped it for `AsyncPostgresSaver`, writing checkpoints into the same Postgres I already use. Net: three Vercel functions can hand the same conversation between them; restarts don't lose state; historical querying becomes possible. In dev I auto-fall-back to `MemorySaver` so nobody has to spin up Postgres just to see "hello".
 
-### 7. Local container (Fly.io) → Vercel for the backend
-
-After the four serverless rewrites above (Groq STT, inline SSE, PostgresSaver, lazy resource loading), the backend stopped needing a long-running process. I dropped the Fly.io config in favour of deploying both backend and frontend on Vercel as separate projects. Same runtime, same scaling story, one less platform to operate. The Dockerfile stays in the repo as an escape hatch for Railway / Render / Cloud Run.
-
 ---
 
 ## The agent design — and why LangGraph instead of free-form ReAct
@@ -158,19 +154,9 @@ The audit doc has the long list. The things worth flagging here:
 
 The architecture scales by replacing layers, not rewriting them.
 
-**At 10 users a day** (demo today):
-- Single FastAPI process. No Redis needed (the cache is best-effort — code degrades gracefully). SQLite would even work for the slot DB.
-- ~$0/mo.
-
-**At 1,000 users a day:**
-- Supabase Postgres for slots + pgvector + LangGraph checkpoints. Upstash Redis for LLM cache, Calendar cache, greeting audio. Backend on Vercel (Python serverless, ASGI).
-- The LangGraph checkpointer moves to `AsyncPostgresSaver` — one config switch.
-- ~$0-20/mo (Hobby covers it, Pro needed for SSE > 60s).
-
-**At 100,000 users a day:**
-- Horizontal scale: Vercel autoscales out of the box; PostgresSaver makes sticky sessions unnecessary because state lives in Postgres.
-- Edge-tts will start to crack — swap to a paid TTS with streaming (ElevenLabs / Cartesia).
-- Cost goes up roughly linearly with LLM tokens + STT minutes. The cost model is per-turn, not per-active-session, because no per-user resources are pinned.
+- **Demo (~10 users/day):** single FastAPI process, no Redis (cache is best-effort, code degrades gracefully), SQLite could even back the slot DB.
+- **Small prod (~1,000 users/day):** managed Postgres for slots + pgvector + LangGraph checkpoints, managed Redis for caches. `AsyncPostgresSaver` becomes the checkpointer — one config switch.
+- **Scale-out (100k+/day):** horizontal — `AsyncPostgresSaver` makes sticky sessions unnecessary because state lives in Postgres. Edge-tts starts to crack at this volume; swap to a paid streaming TTS (ElevenLabs / Cartesia).
 
 The critical scalability insight: I removed every piece of in-process state that couldn't be replaced by a database row. The only locality left is the `googleapiclient` discovery doc (one fetch per process) and the Groq HTTP connection pool. Neither prevents horizontal scaling.
 
@@ -205,7 +191,6 @@ Every one of these has a defensible reason rather than "I ran out of time":
 | DB | Postgres (Supabase) — SQLAlchemy + Alembic | Production rejects SQLite at startup |
 | Cache | Upstash Redis (lazy, optional) | Cache, not source of truth — degrades gracefully if down |
 | Calendar | Google Calendar API (Service Account) | Industry-standard, free, supports event-level extendedProperties |
-| Deploy | Vercel (two projects) | Same platform, same scaling story, frontend + Python ASGI backend |
 
 ---
 
@@ -213,17 +198,8 @@ Every one of these has a defensible reason rather than "I ran out of time":
 
 ```
 .
-├── AUDIT.md                # The production audit I ran on the POC
 ├── Architecture.md         # Component-level deep dive
 ├── README.md               # This file
-├── Dockerfile              # Optional container image (local parity, alt hosts)
-├── .dockerignore           # Keeps secrets + frontend out of the image
-├── vercel.json             # Backend Vercel config (Python ASGI entry, 300s streaming)
-├── api/index.py            # Vercel entrypoint — re-exports `app` from app.main
-├── pyproject.toml          # Ruff + pytest config
-├── alembic.ini             # Alembic config (resolves DB URL from settings)
-├── .pre-commit-config.yaml # Ruff, detect-secrets, local secret blockers
-├── .github/workflows/      # CI + production deploy pipelines
 ├── app/
 │   ├── config.py           # Pydantic settings + production startup guard
 │   ├── main.py             # FastAPI factory, lifespan, CORS, rate limit, body cap
@@ -240,31 +216,3 @@ Every one of these has a defensible reason rather than "I ran out of time":
 ```
 
 Per-file responsibilities are documented at the top of each module.
-
----
-
-## Continuous integration & production deploys
-
-GitHub Actions handles PR validation through production rollout.
-
-| Workflow | Trigger | What it does |
-|---|---|---|
-| `.github/workflows/ci.yml` | every PR + push to `main` | Backend: ruff lint, ruff format check, detect-secrets, Alembic dry-run against a Postgres+pgvector service, pytest, Docker build. Frontend: `npm ci`, lint, production build with placeholder envs. Parallel jobs; cancels stale runs on rebase. |
-| `.github/workflows/deploy-backend.yml` | push to `main` touching backend paths | (1) `alembic upgrade head` against production DB so schema is current before code lands. (2) Vercel CLI: `vercel pull` → `vercel build --prod` → `vercel deploy --prebuilt --prod`. Gated by `production` GitHub environment for review. |
-| `.github/workflows/deploy-frontend.yml` | push to `main` touching `frontend/**` | Vercel CLI on the frontend project. Builds on the runner so build logs live in GH alongside the code change. |
-
-### Required GitHub secrets
-
-Both backend and frontend live as separate Vercel projects in the same org — keeps env scopes, build settings, and deploy logs separated.
-
-| Secret | Used by | What it is |
-|---|---|---|
-| `PROD_DB_URL` | backend migrate step | Postgres connection string |
-| `VERCEL_TOKEN` | both deploys | Personal token from vercel.com/account/tokens |
-| `VERCEL_ORG_ID` | both deploys | Vercel org / team ID |
-| `VERCEL_BACKEND_PROJECT_ID` | backend deploy | Vercel project ID for the FastAPI app |
-| `VERCEL_FRONTEND_PROJECT_ID` | frontend deploy | Vercel project ID for the Next.js app |
-
-Each Vercel project has its own env panel — runtime secrets (`GROQ_API_KEY`, `GOOGLE_API_KEY`, `CLERK_SECRET_KEY`, `GOOGLE_CREDENTIALS_JSON`, `DB_URL`, etc.) never touch GitHub. Rotation happens in Vercel without a repo commit.
-
-The only manual step between "PR approved" and "live in production" is hitting Merge.
