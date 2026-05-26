@@ -15,10 +15,13 @@ confirm a slot. The LLM is instructed to sync every booking to Google Calendar.
 
 import logging
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from typing import Optional
 
 from langchain_core.tools import tool
+from langchain_core.runnables import RunnableConfig
 
+from app.config import settings
 from app.services.calendar_service import (
     create_event,
     delete_event,
@@ -51,7 +54,7 @@ def _parse_datetime(dt_str: str) -> datetime:
         try:
             dt = datetime.strptime(dt_str.strip(), fmt)
             if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=timezone.utc)
+                dt = dt.replace(tzinfo=ZoneInfo(settings.hospital_timezone))
             return dt
         except ValueError:
             continue
@@ -72,8 +75,8 @@ def _format_event_for_llm(event: dict) -> str:
 
     # Parse and reformat to a friendly string
     try:
-        start_dt = _parse_datetime(start_str)
-        start_human = start_dt.strftime("%A, %B %d at %I:%M %p UTC")
+        start_dt = _parse_datetime(start_str).astimezone(ZoneInfo(settings.hospital_timezone))
+        start_human = start_dt.strftime("%A, %B %d at %I:%M %p %Z")
     except ValueError:
         start_human = start_str
 
@@ -88,7 +91,7 @@ def _format_event_for_llm(event: dict) -> str:
 # ---------------------------------------------------------------------------
 
 @tool
-def gcal_list_appointments(days_ahead: int = 7) -> str:
+def gcal_list_appointments(config: RunnableConfig, days_ahead: int = 7) -> str:
     """
     List upcoming appointments from the hospital Google Calendar.
 
@@ -102,10 +105,15 @@ def gcal_list_appointments(days_ahead: int = 7) -> str:
         A formatted list of upcoming appointments with their Event IDs,
         or a message saying there are none.
     """
+    patient_id = config.get("configurable", {}).get("patient_id")
+    if not patient_id:
+        thread_id = config.get("configurable", {}).get("thread_id", "")
+        patient_id = thread_id.rsplit("_", 1)[0] if "_" in thread_id else thread_id
+
     days_ahead = max(1, min(days_ahead, 30))  # clamp to 1–30
 
     try:
-        events = list_upcoming_events(days_ahead=days_ahead)
+        events = list_upcoming_events(days_ahead=days_ahead, patient_id=patient_id)
     except FileNotFoundError as exc:
         return (
             f"⚠️ Google Calendar is not configured yet: {exc}\n"
@@ -127,10 +135,12 @@ def gcal_list_appointments(days_ahead: int = 7) -> str:
 
 @tool
 def gcal_book_appointment(
+    config: RunnableConfig,
     patient_name: str,
     doctor_name: str,
     specialty: str,
     start_datetime: str,
+    doctor_id: Optional[int] = None,
     duration_minutes: int = DEFAULT_DURATION_MINUTES,
     patient_email: Optional[str] = None,
     notes: str = "",
@@ -146,7 +156,10 @@ def gcal_book_appointment(
         doctor_name:      Full name of the doctor (without "Dr." prefix).
         specialty:        Medical specialty, e.g. "Cardiology".
         start_datetime:   ISO 8601 datetime string for appointment start,
-                          e.g. "2025-06-10T14:00:00". Assumed UTC if no timezone given.
+                          e.g. "2025-06-10T14:00:00". Assumed to be in the hospital timezone if no offset given.
+        doctor_id:        Internal Doctor.id from the booking step. Embeds into
+                          the calendar event so availability checks can match the
+                          right doctor without relying on name substrings.
         duration_minutes: Length of appointment in minutes (default: 30).
         patient_email:    Optional patient email to send a calendar invite to.
         notes:            Optional extra notes for the event description.
@@ -155,6 +168,11 @@ def gcal_book_appointment(
         A confirmation message with the Google Calendar Event ID, which can be
         used later to reschedule or cancel the appointment.
     """
+    patient_id = config.get("configurable", {}).get("patient_id")
+    if not patient_id:
+        thread_id = config.get("configurable", {}).get("thread_id", "")
+        patient_id = thread_id.rsplit("_", 1)[0] if "_" in thread_id else thread_id
+
     try:
         start_dt = _parse_datetime(start_datetime)
     except ValueError as exc:
@@ -174,6 +192,8 @@ def gcal_book_appointment(
             end_dt=end_dt,
             description=description,
             attendee_email=patient_email,
+            patient_id=patient_id,
+            doctor_id=doctor_id,
         )
     except FileNotFoundError as exc:
         return (
@@ -187,7 +207,7 @@ def gcal_book_appointment(
             "Google Calendar due to a temporary error. Please inform the administrator."
         )
 
-    start_human = start_dt.strftime("%A, %B %d at %I:%M %p UTC")
+    start_human = start_dt.astimezone(ZoneInfo(settings.hospital_timezone)).strftime("%A, %B %d at %I:%M %p %Z")
     return (
         f"✅ Appointment added to Google Calendar!\n"
         f"  Patient: {patient_name}\n"
@@ -255,7 +275,7 @@ def gcal_edit_appointment(
 
     changes = []
     if new_start_dt:
-        changes.append(f"New time: {new_start_dt.strftime('%A, %B %d at %I:%M %p UTC')}")
+        changes.append(f"New time: {new_start_dt.astimezone(ZoneInfo('Asia/Kolkata')).strftime('%A, %B %d at %I:%M %p %Z')}")
     if new_summary:
         changes.append(f"New title: {new_summary}")
     if new_notes:
