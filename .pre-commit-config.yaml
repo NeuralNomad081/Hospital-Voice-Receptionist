@@ -1,0 +1,53 @@
+repos:
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: v1.5.0
+    hooks:
+      - id: detect-secrets
+        args: ['--baseline', '.secrets.baseline']
+        exclude: '(?:^|/)(\.git/|node_modules/|\.next/|frontend_old/|data/faiss_index/|public/vad/|\.pytest_cache/|\.benchmarks/|frontend/public/)'
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-added-large-files
+        args: ['--maxkb=1024']
+      - id: check-merge-conflict
+      - id: check-json
+      - id: check-yaml
+      - id: end-of-file-fixer
+        exclude: '\.json$|frontend/public/'
+      - id: trailing-whitespace
+        exclude: '\.md$|frontend/public/'
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.7.4
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: local
+    hooks:
+      - id: block-credentials-json
+        name: Block committing credentials.json
+        language: system
+        pass_filenames: false
+        entry: |
+          bash -c '
+            if git diff --cached --name-only | grep -E "(^|/)credentials\.json$"; then
+              echo "Refusing to commit credentials.json"
+              exit 1
+            fi
+          '
+      - id: block-env-files
+        name: Block committing .env* files (except .env.example)
+        language: system
+        pass_filenames: false
+        entry: |
+          bash -c '
+            staged=$(git diff --cached --name-only | grep -E "(^|/)\.env(\..+)?$" | grep -vE "\.env\.example$" || true)
+            if [ -n "$staged" ]; then
+              echo "Refusing to commit env files - $staged"
+              exit 1
+            fi
+          '

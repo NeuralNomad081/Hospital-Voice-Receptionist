@@ -144,7 +144,12 @@ Gemini_Generated_Image_*
 tmp/
 temp/
 credentials.json
+*credentials*.json
+*service-account*.json
 /misc
 CLAUDE.md
 AGENTS.md
 frontend_old/
+
+# Security audit artefacts
+.secrets.baseline
