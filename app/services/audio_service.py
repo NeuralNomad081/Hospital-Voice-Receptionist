@@ -1,56 +1,23 @@
 """
 audio_service.py
-Handles local STT (faster-whisper) and TTS (edge-tts).
+STT via Groq Whisper API (serverless-friendly) and TTS via edge-tts.
 
-Both operations are CPU-bound and run inside asyncio.to_thread()
-so they never block the FastAPI event loop.
+Why Groq: the previous faster-whisper backend pulled a ~140 MB model into
+process memory and exceeded Vercel function bundle limits. Groq's hosted
+whisper-large-v3-turbo is significantly more accurate, faster, and zero-cold-start.
 """
 
-import asyncio
 import io
 import logging
-import warnings
-from functools import lru_cache
 
-# Suppress benign multiprocessing resource_tracker warnings on shutdown
-warnings.filterwarnings("ignore", category=UserWarning, module="multiprocessing.resource_tracker")
-
-
+import httpx
 import edge_tts
-from faster_whisper import WhisperModel
 
 from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-
-# ---------------------------------------------------------------------------
-# Whisper model — loaded once at startup via get_whisper_model()
-# ---------------------------------------------------------------------------
-
-_whisper_model: WhisperModel | None = None
-
-
-def load_whisper_model() -> WhisperModel:
-    """Called once during app lifespan. Warm-loads the Whisper model."""
-    global _whisper_model
-    logger.info("Loading Whisper model: %s", settings.whisper_model)
-    _whisper_model = WhisperModel(settings.whisper_model, device="cpu", compute_type="int8")
-    logger.info("Whisper model loaded.")
-    return _whisper_model
-
-
-def get_whisper_model() -> WhisperModel:
-    if _whisper_model is None:
-        raise RuntimeError("Whisper model not loaded. Call load_whisper_model() at startup.")
-    return _whisper_model
-
-
-# ---------------------------------------------------------------------------
-# Known Whisper hallucinations on short / silent / unsupported audio
-# (normalised to lowercase for comparison)
-# ---------------------------------------------------------------------------
-
+# Hallucination allowlist — short outputs that whisper emits on silent / noise.
 _HALLUCINATIONS: set[str] = {
     "you", "you.", "you!", "you?",
     "thank you", "thank you.", "thanks", "thanks.",
@@ -68,56 +35,71 @@ _HALLUCINATIONS: set[str] = {
 }
 
 
-def _transcribe_sync(audio_bytes: bytes) -> str:
-    """
-    Synchronous transcription with VAD filter and hallucination rejection.
-    Runs in a threadpool thread (never blocks the event loop).
+# Module-level client; reused across requests to leverage HTTP/2 keep-alive.
+_http_client: httpx.AsyncClient | None = None
 
-    Returns:
-        Transcribed text string, or "" if audio was silent / hallucinated.
-    """
-    model = get_whisper_model()
-    audio_buffer = io.BytesIO(audio_bytes)
 
-    segments, info = model.transcribe(
-        audio_buffer,
-        beam_size=5,
-        vad_filter=True,            # Silero VAD: strips non-speech before decoding
-        vad_parameters={
-            "min_silence_duration_ms": 300,   # merge gaps < 300 ms
-            "speech_pad_ms": 200,             # keep 200 ms padding around speech
-        },
-        no_speech_threshold=0.6,    # segments where P(no_speech) > 0.6 are dropped
-        log_prob_threshold=-1.0,    # drop very uncertain segments
-        condition_on_previous_text=False,  # prevents "compounding" hallucinations
-    )
-
-    # Collect only segments that pass the no-speech filter
-    parts = []
-    for seg in segments:
-        if seg.no_speech_prob < 0.6:
-            parts.append(seg.text.strip())
-
-    transcript = " ".join(parts).strip()
-
-    # Reject known Whisper hallucinations
-    if transcript.lower() in _HALLUCINATIONS:
-        logger.warning(
-            "STT hallucination detected and suppressed: %r (lang=%s, prob=%.2f)",
-            transcript, info.language, info.language_probability,
+def _client() -> httpx.AsyncClient:
+    global _http_client
+    if _http_client is None:
+        _http_client = httpx.AsyncClient(
+            base_url=settings.groq_api_base,
+            timeout=httpx.Timeout(20.0, connect=5.0),
+            limits=httpx.Limits(max_keepalive_connections=20, max_connections=50),
+            headers={"Authorization": f"Bearer {settings.groq_api_key}"},
         )
+    return _http_client
+
+
+async def transcribe(audio_bytes: bytes, content_type: str = "audio/webm") -> str:
+    """
+    Transcribe an audio blob via Groq's OpenAI-compatible Whisper endpoint.
+
+    Returns the transcript or "" for known hallucinations / empty audio.
+    """
+    if not settings.groq_api_key:
+        raise RuntimeError("GROQ_API_KEY is not configured.")
+
+    # Map MIME → filename so the API picks the right decoder.
+    ext_map = {
+        "audio/webm": "audio.webm",
+        "audio/webm;codecs=opus": "audio.webm",
+        "audio/ogg": "audio.ogg",
+        "audio/ogg;codecs=opus": "audio.ogg",
+        "audio/wav": "audio.wav",
+        "audio/wave": "audio.wav",
+        "audio/x-wav": "audio.wav",
+        "audio/mp4": "audio.m4a",
+    }
+    filename = ext_map.get(content_type.split(";")[0].lower(), "audio.webm")
+
+    files = {"file": (filename, io.BytesIO(audio_bytes), content_type)}
+    data = {
+        "model": settings.groq_stt_model,
+        "language": "en",
+        "response_format": "json",
+        "temperature": "0",
+    }
+
+    try:
+        resp = await _client().post("/audio/transcriptions", files=files, data=data)
+        resp.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        body = exc.response.text[:500]
+        logger.error("Groq STT %d: %s", exc.response.status_code, body)
+        raise RuntimeError(f"Groq STT failed: {exc.response.status_code}") from exc
+    except httpx.HTTPError as exc:
+        logger.error("Groq STT transport error: %s", exc)
+        raise
+
+    transcript = (resp.json().get("text") or "").strip()
+
+    if transcript.lower() in _HALLUCINATIONS:
+        logger.info("STT hallucination suppressed: %r", transcript)
         return ""
 
-    logger.info(
-        "STT transcript: %r (lang=%s, prob=%.2f)",
-        transcript, info.language, info.language_probability,
-    )
+    logger.info("STT transcript len=%d", len(transcript))
     return transcript
-
-
-async def transcribe(audio_bytes: bytes) -> str:
-    """Async wrapper — runs STT in a thread to avoid blocking the event loop."""
-    return await asyncio.to_thread(_transcribe_sync, audio_bytes)
 
 
 # ---------------------------------------------------------------------------
@@ -126,17 +108,17 @@ async def transcribe(audio_bytes: bytes) -> str:
 
 async def synthesise(text: str) -> bytes:
     """
-    Async TTS using edge-tts.
-    Returns raw MP3 bytes for the given text sentence.
+    Async TTS via edge-tts. Returns raw MP3 bytes.
+    Per-sentence call; the route layer parallelises across sentences.
     """
     voice = settings.edge_tts_voice
     communicate = edge_tts.Communicate(text, voice)
 
-    mp3_chunks: list[bytes] = []
+    chunks: list[bytes] = []
     async for chunk in communicate.stream():
         if chunk["type"] == "audio":
-            mp3_chunks.append(chunk["data"])
+            chunks.append(chunk["data"])
 
-    audio_bytes = b"".join(mp3_chunks)
-    logger.debug("TTS synthesised %d bytes for text: %r", len(audio_bytes), text[:60])
+    audio_bytes = b"".join(chunks)
+    logger.debug("TTS %d bytes for %r", len(audio_bytes), text[:60])
     return audio_bytes
