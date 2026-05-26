@@ -3,12 +3,12 @@ main.py
 FastAPI application factory with lifespan-managed resource loading.
 
 Startup order:
-  1. Create DB tables (idempotent)
-  2. Seed DB if empty
-  3. Load Whisper model
-  4. Load / build FAISS vector store
-  5. Mount frontend static files
-  6. Register API router
+  1. Validate production config
+  2. Create DB tables (idempotent)
+  3. Seed DB if empty
+  4. Load Whisper model
+  5. Load / build pgvector store
+  6. Set up Redis LLM cache (best-effort)
 """
 
 import logging
@@ -19,19 +19,29 @@ from contextlib import asynccontextmanager
 warnings.filterwarnings("ignore", category=UserWarning, module="multiprocessing.resource_tracker")
 
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from langchain.globals import set_llm_cache
+from langchain_community.cache import RedisCache
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
 
-from app.config import settings
+from app.config import settings, get_allowed_origins, _validate_for_production
+from app.api.limiter import limiter
 from app.api.routes import router
 from app.db.database import Base, engine
-from app.services.audio_service import load_whisper_model
+from app.graph.builder import setup_checkpointer, teardown_checkpointer
 from app.tools.rag_tool import load_vector_store
+from app.cache import get_redis_client
+from app.logging_filters import install_pii_filter
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s  %(levelname)-8s  %(name)s — %(message)s",
 )
+install_pii_filter()
 logger = logging.getLogger(__name__)
 
 
@@ -41,26 +51,38 @@ async def lifespan(app: FastAPI):
     Runs on startup (before yield) and shutdown (after yield).
     Heavy models are loaded once here so they are reused across all requests.
     """
-    logger.info("=== Voice Receptionist starting up ===")
+    logger.info("=== Voice Receptionist starting up (env=%s) ===", settings.env)
 
-    # 1. Create all DB tables
-    Base.metadata.create_all(bind=engine)
-    logger.info("Database tables created/verified.")
+    # 0. Fail loud in production if required env is missing
+    _validate_for_production()
 
-    # 2. Seed DB with sample data if empty
-    from app.db.seed import seed_if_empty
-    seed_if_empty()
+    # 1. Schema: development convenience only. Production uses Alembic (alembic upgrade head).
+    if settings.env.lower() != "production":
+        Base.metadata.create_all(bind=engine)
+        logger.info("Database tables created/verified (dev only).")
+        from app.db.seed import seed_if_empty
+        seed_if_empty()
 
-    # 3. Load Whisper STT model (blocks startup briefly — intentional)
-    load_whisper_model()
+    # 2. LangGraph checkpointer — Postgres in prod, in-memory in dev.
+    await setup_checkpointer()
 
-    # 4. Load / build FAISS index
-    load_vector_store()
+    # 3. RAG vector store is lazily loaded on first tool call (was a startup probe before).
 
-    logger.info("=== All resources loaded. Ready to serve. ===")
-    yield
+    # 4. Redis LLM cache (best-effort, no-op if Redis is down).
+    redis_client = get_redis_client()
+    if redis_client is not None:
+        try:
+            set_llm_cache(RedisCache(redis_=redis_client))
+            logger.info("Redis LLM cache configured.")
+        except Exception as exc:
+            logger.warning("Failed to configure LangChain Redis cache: %s", exc)
 
-    logger.info("=== Voice Receptionist shutting down. ===")
+    logger.info("=== Ready to serve. ===")
+    try:
+        yield
+    finally:
+        logger.info("=== Voice Receptionist shutting down. ===")
+        await teardown_checkpointer()
 
 
 # ---------------------------------------------------------------------------
@@ -73,16 +95,46 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_middleware(SlowAPIMiddleware)
+
+# CORS — guard against the empty-string wildcard bypass.
+allowed_origins = get_allowed_origins()
+if not allowed_origins:
+    if settings.env.lower() == "production":
+        raise RuntimeError("FRONTEND_CORS_ORIGINS must be set in production.")
+    # Dev fallback: localhost only. Never use "*" with allow_credentials=True.
+    allowed_origins = ["http://localhost:3000"]
+    logger.warning("FRONTEND_CORS_ORIGINS is empty; defaulting to %s for development.", allowed_origins)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[origin.strip() for origin in settings.frontend_cors_origins.split(",")],
+    allow_origins=allowed_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
+    max_age=600,
 )
+
+# Body-size pre-check — reject oversized uploads before reading them.
+@app.middleware("http")
+async def cap_content_length(request: Request, call_next):
+    if request.method == "POST" and request.url.path.startswith("/api/converse"):
+        cl = request.headers.get("content-length")
+        if cl and cl.isdigit() and int(cl) > settings.max_audio_bytes:
+            return JSONResponse(
+                status_code=413,
+                content={"detail": f"Payload exceeds {settings.max_audio_bytes // (1024*1024)} MB limit."},
+            )
+    return await call_next(request)
+
+
+@app.get("/healthz")
+async def healthz():
+    """Liveness probe for container hosts."""
+    return {"status": "ok"}
+
 
 # API routes
 app.include_router(router)
-
-
