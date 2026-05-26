@@ -10,7 +10,8 @@ A HIPAA-conscious, stateful Voice AI Hospital Receptionist. Patients interact vi
                                   +---------------------------------------+
                                   |      CLIENT TIER (HTML5/CSS3/JS)      |
                                   |   - Clerk Authentication (JWT token)  |
-                                  |   - MediaRecorder (Audio Capture)     |
+                                  |   - Client-side VAD (Silero v5 ONNX)  |
+                                  |   - PCM (Float32) -> WAV conversion  |
                                   |   - Web Audio API (Audio Playback)   |
                                   +------------------+--------------------+
                                                      |
@@ -35,12 +36,14 @@ A HIPAA-conscious, stateful Voice AI Hospital Receptionist. Patients interact vi
                                                      v
                                   +---------------------------------------+
                                   |      ORCHESTRATION TIER (LangGraph)   |
-                                  |   - State Management (MemorySaver)    |
+                                  |   - MemorySaver Graph Checkpointer   |
+                                  |   - Message Pruner Node (Sliding Window)|
                                   |   - Reasoning Node (Gemini 2.5 Flash) |
                                   |   - Conditional Routing to Tools      |
                                   +--------+---------------------+--------+
                                            |                     |
-                            (Read/Write)   v                     v   (Vector Search)
+                                           v                     v
+                            (Read/Write)   |                     |   (Vector Search)
                  +---------------------------+                 +---------------------------+
                  |     TRANSACTIONAL DATA     |                 |  UNSTRUCTURED DATA (RAG)  |
                  | - SQLite DB via SQLAlchemy|                 | - FAISS Vector Store      |
@@ -49,22 +52,22 @@ A HIPAA-conscious, stateful Voice AI Hospital Receptionist. Patients interact vi
 ```
 
 ### Turn-by-Turn Sequence Flow
-1. **Audio Capture**: The patient speaks into the browser. The client-side application captures a WebM/WAV audio blob via `MediaRecorder`.
-2. **Ingress & Security**: The audio is POSTed to `/api/converse` along with a Clerk JWT Bearer token in the `Authorization` header.
-3. **Validation**: The backend validates the authorization token, extracts the Clerk user identity (`patient_id`), and sanitizes the audio payload.
-4. **Speech-to-Text**: The local `faster-whisper` engine transcribes the audio bytes to text directly in memory.
-5. **Stateful Graph Execution**: The transcribed text is sent to the **LangGraph** workflow. 
-   - **`chat` (Reasoning Node)**: Reconstructs the system prompt dynamically with the current date/time and invokes **Gemini 2.5 Flash**.
+1. **Voice Activity Detection (VAD)**: The user speaks. The browser-side application processes audio locally in a Web Worker using **Silero VAD v5** (WebAssembly / ONNX Runtime).
+2. **Audio Conversion & Ingress**: Once the user stops speaking, the client converts the raw Float32 PCM samples (16kHz mono) to a 16-bit WAV blob and POSTs it to `/api/converse` with a Clerk JWT Bearer token.
+3. **Speech-to-Text**: The local `faster-whisper` engine transcribes the audio bytes to text directly in memory.
+4. **Stateful Graph Execution**: The transcribed text is sent to the **LangGraph** workflow. 
+   - **`prune` (Message Pruning Node)**: If message history exceeds `KEEP_LAST_N * 2` exchanges, the oldest exchanges are deleted via `RemoveMessage` and consolidated into a rolling plain-text `chat_summary` to optimize token usage and keep latency low.
+   - **`chat` (Reasoning Node)**: Reconstructs the system prompt with the current date/time, injects the rolling `chat_summary` as a context hint, and invokes **Gemini 2.5 Flash**.
    - **`tools` (Execution Node)**: If the model requests tool execution, control is routed to the corresponding tool.
-6. **Tool Operations**:
+5. **Tool Operations**:
    - **FAQ & Information**: `search_hospital_policy` performs a FAISS RAG similarity search on hospital rules/hours.
    - **Local DB Transactions**: `check_availability` queries SQLite for open doctor slots. `book_appointment` writes new appointments locally.
    - **Google Calendar Sync**: Tools like `gcal_book_appointment`, `gcal_list_appointments`, `gcal_edit_appointment`, and `gcal_cancel_appointment` query and mutate events on Google Calendar for real-time synchronization.
-7. **Response & Synthesizing**:
+6. **Response & Synthesizing**:
    - Once tool calls are finished, the graph routes back to the reasoning node to build the final response text.
    - The backend streams the text response sentence-by-sentence.
    - Each sentence is passed to `edge-tts` to generate synthesized speech bytes, which are base64-encoded and sent to the client via **Server-Sent Events (SSE)**.
-8. **Playback**: The browser plays back the audio chunks sequentially using the Web Audio API.
+7. **Playback**: The browser plays back the audio chunks sequentially using the Web Audio API.
 
 ---
 
@@ -78,7 +81,7 @@ A HIPAA-conscious, stateful Voice AI Hospital Receptionist. Patients interact vi
 - **Vector Search**: FAISS (in-memory, local caching)
 - **Authentication**: Clerk JWT Verification (custom JWKS public keys validator)
 - **Calendaring**: Google Calendar API (Service Account authentication)
-- **Frontend**: Vanilla HTML5, CSS3 (Modern, premium styling, Glassmorphism, animations), and Javascript
+- **Frontend**: Next.js (React), Silero VAD Web (`@ricky0123/vad-web`), ONNX Runtime Web
 
 ---
 
@@ -102,6 +105,7 @@ A HIPAA-conscious, stateful Voice AI Hospital Receptionist. Patients interact vi
 │   ├── graph/
 │   │   ├── builder.py      # LangGraph builder & MemorySaver checkpointer setup
 │   │   ├── edges.py        # Graph conditional routing logic (should_use_tools)
+│   │   ├── memory.py       # Sliding-window message pruning node implementation
 │   │   ├── nodes.py        # Chat & tool invocation nodes
 │   │   └── state.py        # TypedDict definition for AgentState
 │   ├── services/
@@ -116,18 +120,17 @@ A HIPAA-conscious, stateful Voice AI Hospital Receptionist. Patients interact vi
 │   ├── policies/           # Raw policy .txt files for vector ingestion
 │   └── faiss_index/        # Auto-saved FAISS database files
 ├── frontend/               # Single-page client web app
-│   ├── landing.html        # App landing page
-│   ├── landing.css         # Styling for landing page
-│   ├── landing.js          # JS scripts for landing flow
-│   ├── index.html          # Main Web Receptionist interaction page
-│   ├── style.css           # Premium styling sheet
-│   └── app.js              # SSE client-side parser and MediaRecorder driver
+│   ├── src/
+│   │   ├── app/            # Next.js Pages & Layouts
+│   │   └── hooks/
+│   │       ├── useVAD.js   # Client-side Silero VAD state hook (ONNX/WASM)
+│   │       └── useVoiceAssistant.js # Audio streaming & connection manager
 ├── scripts/
 │   └── build_index.py      # Build or rebuild FAISS index from policy files
+├── tests/
+│   └── test_memory.py      # Unit tests for the message pruner/sliding-window memory
 └── requirements.txt        # Backend dependencies
 ```
-
-
 
 ---
 

@@ -145,3 +145,6 @@ tmp/
 temp/
 credentials.json
 /misc
+CLAUDE.md
+AGENTS.md
+frontend_old/
