@@ -9,7 +9,7 @@ import hmac
 import logging
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, Header, HTTPException
 
 from app.config import settings
 from app.db.database import get_db
@@ -50,16 +50,17 @@ def _handle(db, action: str, pending_id: int) -> str:
 
 
 @router.post("/webhook")
-async def webhook(
-    request: Request,
+def webhook(
+    update: dict = Body(default_factory=dict),
     x_telegram_bot_api_secret_token: str = Header(default=""),
     db=Depends(get_db),
 ):
+    """Plain `def`: FastAPI runs it in the threadpool, so the sync DB, Google and Telegram
+    calls below never block the event loop serving live /api/converse streams."""
     if not settings.telegram_webhook_secret or not hmac.compare_digest(
         x_telegram_bot_api_secret_token, settings.telegram_webhook_secret
     ):
         raise HTTPException(status_code=403, detail="Bad secret.")
-    update = await request.json()
     cq = update.get("callback_query")
     if not cq:
         return {"ok": True}

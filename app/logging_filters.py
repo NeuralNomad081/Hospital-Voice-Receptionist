@@ -25,6 +25,8 @@ import re
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 # 10+ digits with optional separators — phone, MRN, etc.
 _LONG_DIGITS_RE = re.compile(r"(?<!\w)(?:\+?\d[\d\s\-]{9,}\d)(?!\w)")
+# Telegram bot tokens inside API URLs: ".../bot123456:ABC-def/..."
+_BOT_TOKEN_RE = re.compile(r"bot\d+:[A-Za-z0-9_-]+")
 # Clerk user IDs: "user_<32 alnum>"
 _CLERK_UID_RE = re.compile(r"\buser_[A-Za-z0-9]{8,}\b")
 # Transcript log shape: 'Transcript: ...' / "STT transcript: ..."
@@ -39,6 +41,7 @@ def _redact(text: str) -> str:
     def _hash_uid(m: re.Match) -> str:
         return f"user_{_hash(m.group(0))}"
 
+    text = _BOT_TOKEN_RE.sub("bot[REDACTED_TOKEN]", text)
     text = _CLERK_UID_RE.sub(_hash_uid, text)
     text = _EMAIL_RE.sub("[REDACTED_EMAIL]", text)
     text = _LONG_DIGITS_RE.sub("[REDACTED_DIGITS]", text)
@@ -62,19 +65,29 @@ class PIIRedactionFilter(logging.Filter):
             if redacted != msg:
                 record.msg = redacted
                 record.args = ()
-        except Exception:
-            # Never let a logging filter raise.
+        except Exception:  # noqa: S110 - a logging filter must never raise, nor log
             pass
         return True
 
 
+def redact(text: str) -> str:
+    """Public redaction helper (used for non-stdlib loggers such as loguru)."""
+    return _redact(text)
+
+
 def install_pii_filter() -> None:
-    """Attach the filter to the root logger so every handler sees redacted records."""
+    """
+    Attach the filter to every root *handler*. (A filter on the root *logger* does not
+    run for records propagated from child loggers, so it must sit on the handlers.)
+    Call after logging.basicConfig(). Also quiets httpx, whose INFO lines include
+    request URLs (the Telegram bot token is part of the URL).
+    """
     root = logging.getLogger()
-    for f in root.filters:
-        if isinstance(f, PIIRedactionFilter):
-            return
-    root.addFilter(PIIRedactionFilter())
+    for handler in root.handlers:
+        if not any(isinstance(f, PIIRedactionFilter) for f in handler.filters):
+            handler.addFilter(PIIRedactionFilter())
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
 def stable_user_token(user_id: str) -> str:

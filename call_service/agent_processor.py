@@ -5,7 +5,10 @@ the reply back as speech, sentence by sentence.
 
   TranscriptionFrame       → buffered caller text
   UserStoppedSpeakingFrame → run the agent on the buffered text (if not still talking)
-  InterruptionFrame        → cancel the in-flight reply immediately
+  InterruptionFrame        → stop speaking the in-flight reply at once. The agent run
+                             itself is never cancelled: a run cut mid-tool would leave a
+                             tool call with no result in the checkpoint and break the
+                             next turn. It finishes silently; the next turn waits for it.
   replies                  → TTSUpdateSettingsFrame (only on a language switch) + TTSSpeakFrame
 """
 import asyncio
@@ -49,13 +52,14 @@ class LangGraphProcessor(FrameProcessor):
         self._buffer: list[str] = []
         self._user_speaking = False
         self._task: asyncio.Task | None = None
+        self._active_turn = 0  # replies from older turns are not spoken
         self._tts_language: str | None = None
         self.messages: list = []  # transcript for the call summary
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
         if isinstance(frame, InterruptionFrame):
-            await self._cancel()
+            self._interrupt()
         elif isinstance(frame, UserStartedSpeakingFrame):
             self._user_speaking = True
         elif isinstance(frame, UserStoppedSpeakingFrame):
@@ -73,17 +77,39 @@ class LangGraphProcessor(FrameProcessor):
             return
         text = " ".join(self._buffer)
         self._buffer.clear()
-        await self._cancel()
-        self._task = asyncio.create_task(self._respond(text))
+        await self._start_turn(text)
 
-    async def _cancel(self) -> None:
-        task, self._task = self._task, None
-        if task and not task.done():
+    async def _start_turn(self, text: str) -> None:
+        self._active_turn += 1
+        turn = self._active_turn
+        previous = self._task
+
+        async def run():
+            if previous is not None:
+                try:
+                    await previous
+                except Exception:  # noqa: S110 - _respond already logged it
+                    pass
+            await self._respond(text, turn)
+
+        self._task = asyncio.create_task(run())
+
+    def _interrupt(self) -> None:
+        self._active_turn += 1
+
+    async def finish(self, timeout: float = 30.0) -> None:
+        """At hang-up: let the in-flight run (maybe mid-booking) complete, within a bound."""
+        task = self._task
+        if task is None or task.done():
+            return
+        self._interrupt()  # nobody is listening any more
+        try:
+            await asyncio.wait_for(asyncio.shield(task), timeout)
+        except TimeoutError:
+            logger.warning("Agent run still busy at hang-up; cancelling")
             task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass
+        except Exception as exc:
+            logger.error("Agent run failed at hang-up: %s", type(exc).__name__)
 
     async def say(self, text: str) -> None:
         """Speak fixed text (e.g. the greeting) and record it in the transcript."""
@@ -97,11 +123,17 @@ class LangGraphProcessor(FrameProcessor):
             await self.push_frame(TTSUpdateSettingsFrame(delta=TTSSettings(language=Language(lang))))
         await self.push_frame(TTSSpeakFrame(sentence))
 
-    async def _respond(self, text: str) -> None:
+    async def _respond(self, text: str, turn: int) -> None:
         self.messages.append(HumanMessage(content=text))
         state = {**self._base_state, "messages": [HumanMessage(content=text)]}
         spoken: list[str] = []
         pending = ""
+
+        async def speak(sentence: str) -> None:
+            if turn == self._active_turn:  # interrupted turns run on, silently
+                spoken.append(sentence)
+                await self._speak(sentence)
+
         try:
             async for chunk, meta in self._graph.astream(state, self._config, stream_mode="messages"):
                 if meta.get("langgraph_node") != "chat":
@@ -109,17 +141,14 @@ class LangGraphProcessor(FrameProcessor):
                 pending += _text(getattr(chunk, "content", ""))
                 sentences, pending = split_sentences(pending)
                 for s in sentences:
-                    spoken.append(s)
-                    await self._speak(s)
+                    await speak(s)
             if pending.strip():
-                spoken.append(pending.strip())
-                await self._speak(pending.strip())
+                await speak(pending.strip())
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             logger.error("Agent turn failed: %s", type(exc).__name__)
-            spoken.append(APOLOGY)
-            await self._speak(APOLOGY)
+            await speak(APOLOGY)
         finally:
             if spoken:
                 self.messages.append(AIMessage(content=" ".join(spoken)))
