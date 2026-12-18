@@ -1,0 +1,3 @@
+# Call service (phone audio ⇄ agent). Installed on top of the API requirements.
+-r ../requirements.txt
+pipecat-ai[silero,sarvam,websocket]==1.19.0
