@@ -28,7 +28,7 @@ from langgraph.graph import END, START, StateGraph
 from app.config import settings
 from app.graph.edges import should_use_tools
 from app.graph.memory import prune_messages_node
-from app.graph.nodes import chat_node, tool_node
+from app.graph.nodes import chat_node, guarded_tool_node
 from app.graph.state import AgentState
 
 logger = logging.getLogger(__name__)
@@ -42,7 +42,7 @@ def _build_uncompiled() -> StateGraph:
     builder = StateGraph(AgentState)
     builder.add_node("prune", prune_messages_node)
     builder.add_node("chat", chat_node)
-    builder.add_node("tools", tool_node)
+    builder.add_node("tools", guarded_tool_node)
     builder.add_edge(START, "prune")
     builder.add_edge("prune", "chat")
     builder.add_conditional_edges(

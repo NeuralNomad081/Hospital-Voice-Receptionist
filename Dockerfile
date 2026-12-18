@@ -19,7 +19,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY call_service/requirements.txt call_service/requirements.txt
+# One image, two entrypoints: the API (default CMD) and the call service.
+RUN pip install --no-cache-dir -r call_service/requirements.txt
 
 # Non-root user
 RUN useradd --create-home --shell /bin/bash app
@@ -31,4 +33,5 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD curl -fsS http://localhost:8000/healthz || exit 1
 
+# Call service (always-on host): override with  CMD ["python", "-m", "call_service.server"]  and PORT.
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]

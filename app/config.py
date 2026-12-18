@@ -23,8 +23,39 @@ class Settings(BaseSettings):
     # Per-LLM-call timeout passed into ChatGoogleGenerativeAI.
     llm_call_timeout_seconds: int = 30
 
-    # Hospital timezone — used by node clock + slot scheduler. Must be a valid IANA name.
-    hospital_timezone: str = "Asia/Kolkata"
+    # Owner timezone — used by the node clock and the scheduler. Must be a valid IANA name.
+    owner_timezone: str = "Asia/Kolkata"
+
+    # Owner identity (single-owner assistant)
+    owner_first_name: str = ""
+    owner_phone: str = ""
+    owner_clerk_user_id: str = ""
+    # Only trust "caller ID == owner's phone" as the owner when forwarded calls are known
+    # to carry the ORIGINAL caller's number. Off by default (see design doc).
+    owner_caller_id_trusted: bool = False
+
+    # Fernet key for encrypting the owner's Google refresh token at rest.
+    token_encryption_key: str = ""
+
+    # Google OAuth (owner's own calendar)
+    google_oauth_client_id: str = ""
+    google_oauth_client_secret: str = ""
+    google_oauth_redirect_uri: str = ""
+    frontend_base_url: str = "http://localhost:3000"
+
+    # Telegram (owner notifications + approvals)
+    telegram_bot_token: str = ""
+    telegram_owner_chat_id: str = ""
+    telegram_webhook_secret: str = ""
+
+    # Shared secret the phone provider must present to open a media stream (see call_service/stream_auth.py).
+    call_stream_secret: str = ""
+
+    # Sarvam (phone STT/TTS for Hindi, English, Hinglish)
+    sarvam_api_key: str = ""
+
+    # Pending bookings from unknown callers expire after this many hours.
+    pending_expiry_hours: int = 24
 
     # Google AI
     google_api_key: str = ""
@@ -40,9 +71,6 @@ class Settings(BaseSettings):
     # TTS
     edge_tts_voice: str = "en-US-AriaNeural"
 
-    # RAG
-    policies_dir: str = "data/policies"
-
     # Database
     db_url: str = "sqlite:///./receptionist.db"
     redis_url: str = "redis://localhost:6379/0"
@@ -55,11 +83,7 @@ class Settings(BaseSettings):
     # (Clerk default templates don't issue `aud`). Keep empty unless you've configured a JWT template.
     clerk_jwt_audience: str = ""
 
-    # Google Calendar (Service Account)
-    # Option 1 (local dev): point google_credentials_file at a JSON key file path.
-    # Option 2 (serverless): set GOOGLE_CREDENTIALS_JSON to raw JSON OR base64-encoded JSON.
-    google_credentials_file: str = "credentials.json"
-    google_credentials_json: str = ""
+    # Google Calendar to read/write as the owner ("primary" = owner's main calendar)
     google_calendar_id: str = "primary"
 
 
@@ -82,6 +106,18 @@ def _validate_for_production() -> None:
         missing.append("FRONTEND_CORS_ORIGINS (must list at least one origin)")
     if "*" in origins:
         raise RuntimeError("FRONTEND_CORS_ORIGINS=* is not allowed in production (allow_credentials=True).")
+    for name in (
+        "owner_clerk_user_id",
+        "token_encryption_key",
+        "telegram_bot_token",
+        "telegram_owner_chat_id",
+        "telegram_webhook_secret",
+        "google_oauth_client_id",
+        "google_oauth_client_secret",
+        "google_oauth_redirect_uri",
+    ):
+        if not getattr(settings, name):
+            missing.append(name.upper())
     if settings.db_url.startswith("sqlite"):
         missing.append("DB_URL (sqlite is not allowed in production)")
     if missing:

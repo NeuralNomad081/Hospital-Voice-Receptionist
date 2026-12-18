@@ -20,7 +20,7 @@ import base64
 import logging
 from functools import lru_cache
 
-from fastapi import HTTPException, Security
+from fastapi import Depends, HTTPException, Security
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import jwt
 from jwt import PyJWKClient
@@ -123,3 +123,10 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Security(securi
         raise HTTPException(status_code=401, detail="Token missing subject")
 
     return UserContext(user_id=sub)
+
+
+def require_owner(user: UserContext = Depends(get_current_user)) -> UserContext:
+    """Single-owner app: only the configured Clerk user may use owner endpoints."""
+    if not settings.owner_clerk_user_id or user.user_id != settings.owner_clerk_user_id:
+        raise HTTPException(status_code=403, detail="Not the owner.")
+    return user

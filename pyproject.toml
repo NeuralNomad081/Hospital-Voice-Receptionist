@@ -1,7 +1,7 @@
 [project]
-name = "voice-receptionist"
+name = "personal-voice-assistant"
 version = "0.1.0"
-description = "HIPAA-conscious voice AI hospital receptionist."
+description = "Single-owner voice assistant that answers calls and manages the calendar."
 requires-python = ">=3.11"
 
 [tool.ruff]
@@ -31,6 +31,7 @@ ignore = [
     "PLR0911",  # too many returns
     "PLR0912",  # too many branches
     "PLR0913",  # too many arguments
+    "PLR0917",  # too many positional arguments (same intent as PLR0913)
     "PLR0915",  # too many statements
     "PLR2004",  # magic value comparison
     "S101",     # use of assert (fine in tests)
