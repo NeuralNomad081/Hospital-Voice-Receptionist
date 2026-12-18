@@ -28,6 +28,7 @@ from slowapi.middleware import SlowAPIMiddleware
 
 from app.config import settings, get_allowed_origins, _validate_for_production
 from app.api.limiter import limiter
+from app.api.owner_routes import google_router, router as owner_router
 from app.api.routes import router
 from app.api.telegram_routes import router as telegram_router
 from app.db.database import Base, engine
@@ -106,7 +107,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
     max_age=600,
 )
@@ -133,3 +134,5 @@ async def healthz():
 # API routes
 app.include_router(router)
 app.include_router(telegram_router)
+app.include_router(owner_router)
+app.include_router(google_router)
