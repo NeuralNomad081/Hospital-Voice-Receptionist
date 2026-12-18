@@ -2,6 +2,7 @@
 calls.py
 Lifecycle of a phone call the assistant answers: start (classify caller), end (summarise, notify).
 """
+import asyncio
 import logging
 from datetime import UTC, datetime
 
@@ -65,6 +66,7 @@ async def end_call(db, call_id: int, messages: list[BaseMessage]) -> Call:
     call = db.get(Call, call_id)
     call.ended_at = datetime.now(UTC)
     call.summary = await summarize_transcript(messages)
-    db.commit()
-    notify_call_summary(call_id)
+    await asyncio.to_thread(db.commit)
+    # Telegram delivery is a blocking HTTP call: keep it off the loop that carries live call audio.
+    await asyncio.to_thread(notify_call_summary, call_id)
     return call

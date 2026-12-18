@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     telegram_owner_chat_id: str = ""
     telegram_webhook_secret: str = ""
 
+    # Shared secret the phone provider must present to open a media stream (see call_service/stream_auth.py).
+    call_stream_secret: str = ""
+
     # Sarvam (phone STT/TTS for Hindi, English, Hinglish)
     sarvam_api_key: str = ""
 

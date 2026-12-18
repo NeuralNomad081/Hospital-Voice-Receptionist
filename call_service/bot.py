@@ -6,6 +6,7 @@ Pipeline:
   transport.input → VAD (Silero) → Sarvam STT (codemix) → user turns → LangGraphProcessor
   → Sarvam TTS → transport.output
 """
+import asyncio
 import logging
 
 from fastapi import WebSocket
@@ -46,14 +47,22 @@ def _serializer(provider: str, stream_id: str, call_id: str):
     return ExotelFrameSerializer(stream_id, call_id)
 
 
-async def run_bot(websocket: WebSocket, provider: str, call_id: str, stream_id: str, from_raw: str | None) -> None:
+def _open_call_sync(call_id: str, from_raw: str | None) -> tuple[int, str, str | None, str | None]:
     db = SessionLocal()
     try:
         call, role, contact = start_call(db, call_id, from_raw)
-        caller_name = contact.name if contact else None
-        call_pk = call.id
+        return call.id, role, (contact.name if contact else None), call.from_e164
     finally:
         db.close()
+
+
+async def open_call(call_id: str, from_raw: str | None) -> tuple[int, str, str | None, str | None]:
+    """Record the call and classify the caller without blocking the audio event loop."""
+    return await asyncio.to_thread(_open_call_sync, call_id, from_raw)
+
+
+async def run_bot(websocket: WebSocket, provider: str, call_id: str, stream_id: str, from_raw: str | None) -> None:
+    call_pk, role, caller_name, caller_e164 = await open_call(call_id, from_raw)
 
     transport = FastAPIWebsocketTransport(
         websocket=websocket,
@@ -68,7 +77,7 @@ async def run_bot(websocket: WebSocket, provider: str, call_id: str, stream_id: 
     tts = SarvamTTSService(api_key=settings.sarvam_api_key)
     agent = LangGraphProcessor(
         app_graph,
-        {"configurable": {"thread_id": f"call-{call_pk}", "call_id": call_pk, "caller_e164": call.from_e164}},
+        {"configurable": {"thread_id": f"call-{call_pk}", "call_id": call_pk, "caller_e164": caller_e164}},
         {"caller_role": role, "caller_name": caller_name, "call_id": call_pk, "chat_summary": ""},
     )
     pipeline = Pipeline([
@@ -96,6 +105,7 @@ async def run_bot(websocket: WebSocket, provider: str, call_id: str, stream_id: 
     try:
         await PipelineRunner(handle_sigint=False).run(task)
     finally:
+        await agent.finish()
         db = SessionLocal()
         try:
             await end_call(db, call_pk, agent.messages)

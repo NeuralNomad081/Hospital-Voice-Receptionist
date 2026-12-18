@@ -29,6 +29,9 @@ logger = logging.getLogger(__name__)
 
 CALENDAR_FALLBACK = "I can't reach the calendar right now. I'll take a message and make sure it's passed on."
 BAD_TIME = "I couldn't read that time. Pass it in ISO format like 2027-01-04T15:00:00."
+BAD_DURATION = "Meetings can be between 15 minutes and 4 hours."
+LIMIT_REACHED = ("There's already a request waiting for approval from this caller, so I can't add another. "
+                 "Offer to take a message instead.")
 
 
 def _ctx(config: RunnableConfig) -> tuple[int | None, str | None]:
@@ -96,6 +99,8 @@ def book_event(start: str, duration_minutes: int, caller_name: str, purpose: str
             return f"Confirmed for {speak_time(when)}.{invite}"
         if res.reason == "calendar_unavailable":
             return _calendar_down()
+        if res.reason == "bad_duration":
+            return BAD_DURATION
         return _not_free(db, cal, when, duration_minutes)
     finally:
         db.close()
@@ -124,6 +129,10 @@ def request_booking(start: str, duration_minutes: int, caller_name: str, purpose
             return (f"Requested {speak_time(when)}. It needs the owner to approve; they'll be confirmed {how}.")
         if res.reason == "calendar_unavailable":
             return _calendar_down()
+        if res.reason == "bad_duration":
+            return BAD_DURATION
+        if res.reason == "limit_reached":
+            return LIMIT_REACHED
         return _not_free(db, cal, when, duration_minutes)
     finally:
         db.close()
