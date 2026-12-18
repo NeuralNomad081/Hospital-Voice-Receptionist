@@ -25,7 +25,7 @@ from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 from langchain_core.messages import AIMessage, HumanMessage
 
-from app.api.auth import UserContext, get_current_user
+from app.api.auth import UserContext, require_owner
 from app.api.limiter import limiter
 from app.cache import get_redis_client
 from app.config import settings
@@ -107,9 +107,9 @@ def _validate(audio_bytes: bytes, content_type: str, session_id: str) -> str | N
     return None
 
 
-async def _maybe_aget_state(thread_id: str, patient_id: str):
+async def _maybe_aget_state(thread_id: str):
     """Use aget_state when available (AsyncPostgresSaver); fall back to get_state."""
-    config = {"configurable": {"thread_id": thread_id, "patient_id": patient_id}}
+    config = {"configurable": {"thread_id": thread_id}}
     if hasattr(app_graph, "aget_state"):
         try:
             return await app_graph.aget_state(config)
@@ -133,13 +133,13 @@ async def _ainvoke_graph(initial_state: dict, config: dict):
 async def get_history(
     request: Request,
     session_id: str,
-    user: UserContext = Depends(get_current_user),
+    user: UserContext = Depends(require_owner),
 ):
     if not SESSION_ID_RE.match(session_id):
         return {"messages": []}
 
     isolated_thread_id = f"{user.user_id}_{session_id}"
-    snapshot = await _maybe_aget_state(isolated_thread_id, user.user_id)
+    snapshot = await _maybe_aget_state(isolated_thread_id)
     if not snapshot or not getattr(snapshot, "values", None):
         return {"messages": []}
 
@@ -157,13 +157,12 @@ async def get_history(
 
 @router.get("/greet")
 @limiter.limit("10/minute")
-async def get_greeting(request: Request, user: UserContext = Depends(get_current_user)):
+async def get_greeting(request: Request, user: UserContext = Depends(require_owner)):
     text = (
-        "Hello! I'm the City General Hospital AI receptionist. "
-        "How can I help you today? You can ask me about department hours, "
-        "available appointments, or hospital policies."
+        "Hi! I'm your assistant. Ask me what's on your calendar, "
+        "or to book, move or cancel something."
     )
-    cache_key = "greeting_audio_v1"
+    cache_key = "greeting_audio_v2"
     redis_client = get_redis_client()
 
     if redis_client is not None:
@@ -194,7 +193,7 @@ async def converse(
     request: Request,
     audio: UploadFile = File(..., description="Audio file from MediaRecorder (WebM/WAV)"),
     session_id: str = Form(default="default-session"),
-    user: UserContext = Depends(get_current_user),
+    user: UserContext = Depends(require_owner),
 ):
     """
     Accepts audio + session_id, runs STT → LangGraph → TTS, and streams SSE
@@ -202,13 +201,13 @@ async def converse(
     """
     audio_bytes = await audio.read()
     content_type = audio.content_type or "audio/webm"
-    patient_id = user.user_id
+    user_id = user.user_id
 
     err = _validate(audio_bytes, content_type, session_id)
     if err:
         return JSONResponse(status_code=400, content={"status": "rejected", "error": err})
 
-    isolated_thread_id = f"{patient_id}_{session_id}"
+    isolated_thread_id = f"{user_id}_{session_id}"
 
     async def event_stream() -> AsyncIterator[str]:
         try:
@@ -241,10 +240,13 @@ async def converse(
 
             initial_state = {
                 "messages": [HumanMessage(content=transcript)],
-                "patient_id": patient_id,
+                # Web channel = the Clerk-authenticated owner talking to their assistant.
+                "caller_role": "owner",
+                "caller_name": None,
+                "call_id": None,
                 "chat_summary": "",
             }
-            config = {"configurable": {"thread_id": isolated_thread_id, "patient_id": patient_id}}
+            config = {"configurable": {"thread_id": isolated_thread_id, "call_id": None, "caller_e164": None}}
 
             try:
                 final_state = await asyncio.wait_for(

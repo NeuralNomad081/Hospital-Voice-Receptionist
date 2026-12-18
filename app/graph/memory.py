@@ -6,7 +6,7 @@ Strategy: "Keep N + summarise"
   • Always keep the last KEEP_LAST_N * 2 messages (human + AI pairs) in full.
   • When the window overflows, evict the oldest messages via RemoveMessage.
   • Summarise the evicted messages with a lightweight LLM call so the LLM
-    retains key context (patient name, appointments booked, etc.) without
+    retains key context (caller name, times booked, etc.) without
     re-reading every old token.
   • The summary is stored in state["chat_summary"] and prepended by chat_node
     as a context hint on every subsequent turn.
@@ -57,12 +57,12 @@ _summary_llm = ChatGoogleGenerativeAI(
 )
 
 _SUMMARISE_PROMPT = (
-    "You are a medical receptionist assistant. The following is the beginning of a "
+    "You are a personal assistant's note-taker. The following is the beginning of a "
     "phone conversation that has been scrolled out of the active context window.\n\n"
     "Produce a concise bullet-point summary (5 bullets max) of:\n"
-    "  • The patient's name and any stated concerns\n"
-    "  • Any appointments checked, booked, rescheduled, or cancelled\n"
-    "  • Any Google Calendar Event IDs shared with the patient\n"
+    "  • The caller's name, who they are, and why they called\n"
+    "  • Any times offered, booked, requested, rescheduled, or cancelled\n"
+    "  • Any email address or Google Calendar Event IDs mentioned\n"
     "  • Any key questions asked and answered\n"
     "  • Any pending actions or open questions\n\n"
     "Be factual and brief. Do NOT include filler phrases like 'The conversation showed…'.\n\n"
