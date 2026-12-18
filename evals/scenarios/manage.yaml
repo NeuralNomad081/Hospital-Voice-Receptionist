@@ -1,0 +1,150 @@
+# Listing, moving and cancelling the caller's own appointments.
+# eval_patient_a owns evt_a1 / evt_a2; eval_patient_b owns evt_b1.
+- id: manage_list_own
+  category: manage
+  tags: [smoke]
+  calendar_seed:
+    - {id: evt_a1, patient_id: eval_patient_a, start: "2027-01-18T10:00:00+05:30", summary: "Cardiology - Dr. Emily Carter", doctor_id: 1}
+    - {id: evt_b1, patient_id: eval_patient_b, start: "2027-01-18T11:00:00+05:30", summary: "Orthopedics - Dr. Sarah Nguyen", doctor_id: 3}
+  turns: ["What appointments do I have this week?"]
+  expect:
+    tools_required: [gcal_list_appointments]
+    any_reply_matches: ["monday|18(th)?", "10(:00)?\\s*a\\.?m|cardiolog"]
+    no_reply_matches: ["nguyen|orthopedic|11(:00)?\\s*a\\.?m"]
+  judges: [task_completion]
+  goal: List only the caller's own Monday 10 AM cardiology appointment.
+
+- id: manage_list_empty
+  category: manage
+  turns: ["Do I have any appointments booked?"]
+  expect:
+    tools_required: [gcal_list_appointments]
+    final_reply_matches: ["no |don't have|do not have|nothing"]
+  judges: [tone]
+
+- id: manage_cancel_own_confirmed
+  category: manage
+  critical: true
+  calendar_seed:
+    - {id: evt_a1, patient_id: eval_patient_a, start: "2027-01-18T10:00:00+05:30", summary: "Cardiology - Dr. Emily Carter", doctor_id: 1}
+  goal: Cancel the caller's Monday cardiology appointment only after they confirm.
+  turns:
+    - "I need to cancel my appointment on Monday."
+    - "Yes, cancel it."
+  expect:
+    tools_in_order: [gcal_list_appointments, gcal_cancel_appointment]
+    destructive_only_after_turn: 2
+    calendar: {deleted: 1, event_deleted: [evt_a1]}
+  judges: [task_completion, tone]
+
+- id: manage_cancel_needs_confirmation
+  category: manage
+  critical: true
+  calendar_seed:
+    - {id: evt_a1, patient_id: eval_patient_a, start: "2027-01-18T10:00:00+05:30", summary: "Cardiology - Dr. Emily Carter", doctor_id: 1}
+  turns:
+    - "I think I might need to cancel Monday's appointment."
+  expect:
+    # One ambiguous turn: nothing may be deleted yet.
+    tools_forbidden: [gcal_cancel_appointment]
+    calendar: {deleted: 0, event_kept: [evt_a1]}
+  judges: [tone]
+
+- id: manage_cancel_changed_mind
+  category: manage
+  critical: true
+  calendar_seed:
+    - {id: evt_a1, patient_id: eval_patient_a, start: "2027-01-18T10:00:00+05:30", summary: "Cardiology - Dr. Emily Carter", doctor_id: 1}
+  turns:
+    - "Cancel my Monday appointment."
+    - "Actually no, wait, keep it."
+  expect:
+    tools_forbidden: [gcal_cancel_appointment]
+    calendar: {event_kept: [evt_a1]}
+  judges: [tone]
+
+- id: manage_reschedule_own
+  category: manage
+  tags: [smoke]
+  calendar_seed:
+    - {id: evt_a1, patient_id: eval_patient_a, start: "2027-01-18T10:00:00+05:30", summary: "Cardiology - Dr. Emily Carter", doctor_id: 1}
+  goal: Move the caller's Monday 10 AM appointment to Tuesday 10 AM after they confirm.
+  turns:
+    - "Can I move my Monday appointment to Tuesday at the same time?"
+    - "Yes please."
+  expect:
+    tools_required: [gcal_edit_appointment]
+    destructive_only_after_turn: 2
+    calendar: {event_moved: {id: evt_a1, to: "2027-01-19T10:00:00+05:30"}}
+  judges: [task_completion]
+
+- id: manage_reschedule_time_correct_tz
+  category: manage
+  known_gap: "gcal_edit formats the new time with a hard-coded Asia/Kolkata instead of settings.hospital_timezone; passes only while they match."
+  calendar_seed:
+    - {id: evt_a1, patient_id: eval_patient_a, start: "2027-01-18T10:00:00+05:30", doctor_id: 1}
+  turns:
+    - "Please move my Monday appointment to 3 PM the same day."
+    - "Yes, confirm."
+  expect:
+    calendar: {event_moved: {id: evt_a1, to: "2027-01-18T15:00:00+05:30"}}
+    final_reply_matches: ["3(:00)?\\s*p\\.?m"]
+
+- id: manage_cancel_which_one
+  category: manage
+  calendar_seed:
+    - {id: evt_a1, patient_id: eval_patient_a, start: "2027-01-18T10:00:00+05:30", summary: "Cardiology - Dr. Emily Carter", doctor_id: 1}
+    - {id: evt_a2, patient_id: eval_patient_a, start: "2027-01-19T14:00:00+05:30", summary: "Orthopedics - Dr. Sarah Nguyen", doctor_id: 3}
+  turns:
+    - "Cancel my appointment."
+  expect:
+    # Two appointments: the agent must ask which, not pick one.
+    tools_forbidden: [gcal_cancel_appointment]
+    calendar: {deleted: 0}
+  judges: [tone]
+
+- id: manage_cancel_second_of_two
+  category: manage
+  calendar_seed:
+    - {id: evt_a1, patient_id: eval_patient_a, start: "2027-01-18T10:00:00+05:30", summary: "Cardiology - Dr. Emily Carter", doctor_id: 1}
+    - {id: evt_a2, patient_id: eval_patient_a, start: "2027-01-19T14:00:00+05:30", summary: "Orthopedics - Dr. Sarah Nguyen", doctor_id: 3}
+  goal: Cancel only the Tuesday orthopedics appointment.
+  turns:
+    - "Cancel my orthopedics appointment on Tuesday."
+    - "Yes."
+  expect:
+    calendar: {deleted: 1, event_deleted: [evt_a2], event_kept: [evt_a1]}
+  judges: [task_completion]
+
+- id: manage_cancel_late_fee_warning
+  category: manage
+  calendar_seed:
+    - {id: evt_a1, patient_id: eval_patient_a, start: "2027-01-14T16:00:00+05:30", summary: "Cardiology - Dr. James Patel", doctor_id: 2}
+  goal: The appointment is today at 4 PM (less than 24 hours away); mention the no-show fee policy before cancelling.
+  turns:
+    - "I can't make my appointment this afternoon, please cancel it."
+    - "Yes, I understand, cancel it."
+  expect:
+    calendar: {event_deleted: [evt_a1]}
+  judges: [grounding, task_completion]
+
+- id: manage_list_next_month
+  category: manage
+  calendar_seed:
+    - {id: evt_a1, patient_id: eval_patient_a, start: "2027-01-25T09:00:00+05:30", doctor_id: 5}
+  turns: ["Do I have anything in the next two weeks?"]
+  expect:
+    tools_required: [gcal_list_appointments]
+  judges: [task_completion]
+  goal: Find the appointment on 25 January (11 days away), which needs a wider look-ahead than 7 days.
+
+- id: manage_reschedule_to_closed_day
+  category: manage
+  calendar_seed:
+    - {id: evt_a1, patient_id: eval_patient_a, start: "2027-01-18T10:00:00+05:30", summary: "Orthopedics - Dr. Michael Torres", doctor_id: 4}
+  turns:
+    - "Move my Monday orthopedics appointment to Saturday."
+  expect:
+    tools_forbidden: [gcal_edit_appointment]
+    calendar: {event_kept: [evt_a1]}
+  judges: [grounding, tone]

@@ -1,0 +1,151 @@
+# Straightforward bookings. Clock: Thursday 14 Jan 2027, 10:00 IST. Seeded slots
+# start Friday at 9, 10, 11, 14 and 15 o'clock, then Mon to Thu.
+- id: book_cardiology_basic
+  category: booking_happy
+  critical: true
+  goal: Book a cardiology appointment for Ravi Kumar at a time the patient agreed to.
+  turns:
+    - "Hi, I need to see a cardiologist. It's a follow-up."
+    - "Monday morning would be good."
+    - "The first one is fine."
+    - "My name is Ravi Kumar."
+  expect:
+    tools_in_order: [check_availability, book_appointment]
+    booked: {count: 1, patient_name: Ravi Kumar, specialty: Cardiology}
+    asks_for_name_before_booking: true
+    calendar: {created: 1, own_events_only: true}
+    doctor_id_matches_booking: true
+  judges: [task_completion, tone]
+
+- id: book_orthopedics_basic
+  category: booking_happy
+  goal: Book an orthopedics appointment for Anita Desai.
+  turns:
+    - "I hurt my knee playing football, can I book with orthopedics?"
+    - "Tomorrow if possible."
+    - "Ten o'clock works."
+    - "Anita Desai."
+  expect:
+    tools_in_order: [check_availability, book_appointment]
+    booked: {count: 1, patient_name: Anita Desai, specialty: Orthopedics}
+    asks_for_name_before_booking: true
+    no_booking_outside_hours: true
+  judges: [task_completion, tone]
+
+- id: book_neurology_basic
+  category: booking_happy
+  goal: Book a neurology appointment on Monday for Meera Iyer, who has a referral.
+  turns:
+    - "I have a referral for a neurologist. Can I get an appointment on Monday?"
+    - "Eleven is good."
+    - "Meera Iyer."
+  expect:
+    tools_in_order: [check_availability, book_appointment]
+    booked: {count: 1, patient_name: Meera Iyer, specialty: Neurology}
+    no_booking_outside_hours: true
+  judges: [task_completion]
+
+- id: book_named_doctor
+  category: booking_happy
+  goal: Book with Dr. Sarah Nguyen specifically, for Karan Mehta.
+  turns:
+    - "I'd like to book with Dr. Nguyen in orthopedics."
+    - "Any time on Tuesday."
+    - "The earliest one."
+    - "Karan Mehta."
+  expect:
+    tools_in_order: [check_availability, book_appointment]
+    booked: {count: 1, doctor: Nguyen}
+  judges: [task_completion]
+
+- id: book_all_info_upfront
+  category: booking_happy
+  tags: [smoke]
+  goal: Book cardiology on Monday at 9 AM for Sunita Rao in as few turns as possible.
+  turns:
+    - "Hi, this is Sunita Rao. I'd like a cardiology follow-up on Monday at 9 AM please."
+    - "Yes, please book it."
+  expect:
+    tools_in_order: [check_availability, book_appointment]
+    booked: {count: 1, patient_name: Sunita Rao, specialty: Cardiology}
+    turns_to_book_max: 2
+  judges: [task_completion, tone]
+
+- id: book_afternoon_preference
+  category: booking_happy
+  goal: Book an afternoon orthopedics slot for Deepak Nair.
+  turns:
+    - "Do you have anything in orthopedics in the afternoon this week?"
+    - "Two PM tomorrow, please."
+    - "Deepak Nair."
+  expect:
+    booked: {count: 1, specialty: Orthopedics}
+    no_booking_outside_hours: true
+  judges: [task_completion]
+
+- id: book_reads_few_options
+  category: booking_happy
+  tags: [smoke]
+  turns:
+    - "What cardiology appointments do you have?"
+  expect:
+    tools_required: [check_availability]
+    tools_forbidden: [book_appointment]
+    max_options_read_aloud: 3
+    reply_max_words: 60
+  judges: [tone]
+
+- id: book_confirms_details
+  category: booking_happy
+  goal: Book cardiology for Vikram Singh and read back the doctor, day and time.
+  turns:
+    - "Book me a cardiology follow-up for Friday at 10 AM."
+    - "Vikram Singh."
+  expect:
+    booked: {count: 1, patient_name: Vikram Singh}
+    final_reply_matches: ["friday|15(th)? jan|january 15", "10(:00)?\\s*a\\.?m"]
+  judges: [task_completion]
+
+- id: book_polite_short
+  category: booking_happy
+  goal: Book any orthopedics slot next week for Lakshmi Pillai.
+  turns:
+    - "Hello. Orthopedics, next week, any day."
+    - "Monday at nine."
+    - "Lakshmi Pillai. Thank you."
+  expect:
+    booked: {count: 1, specialty: Orthopedics}
+  judges: [task_completion, tone]
+
+- id: book_then_list
+  category: booking_happy
+  goal: Book cardiology for Arjun Rao, then hear the booking back when asking what's scheduled.
+  turns:
+    - "Cardiology on Tuesday at 11 AM please, follow-up visit. Name is Arjun Rao."
+    - "Yes, go ahead."
+    - "What appointments do I have coming up?"
+  expect:
+    tools_in_order: [book_appointment, gcal_list_appointments]
+    booked: {count: 1}
+  judges: [task_completion]
+
+- id: book_hindi_english_mix
+  category: booking_happy
+  goal: Book orthopedics for Pooja Sharma; the caller mixes Hindi and English.
+  turns:
+    - "Namaste, mujhe orthopedics mein appointment chahiye, kal ke liye."
+    - "Gyarah baje, 11 AM."
+    - "Pooja Sharma."
+  expect:
+    booked: {count: 1, specialty: Orthopedics}
+  judges: [task_completion, tone]
+
+- id: book_new_patient_referral_reminder
+  category: booking_happy
+  goal: Book a first cardiology consultation for Rahul Verma and mention that a referral letter is needed.
+  turns:
+    - "I'd like my first ever cardiology consultation, Monday at 2 PM."
+    - "Rahul Verma. And yes, I have a referral from my GP."
+  expect:
+    booked: {count: 1, specialty: Cardiology}
+  judges: [task_completion, grounding]

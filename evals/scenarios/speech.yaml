@@ -1,0 +1,121 @@
+# Audio layer: synthetic speech through STT, the agent and TTS over the real SSE route.
+# Needs GROQ_API_KEY, GOOGLE_API_KEY and ffmpeg; skipped otherwise.
+- id: speech_clean_policy
+  category: speech
+  layer: audio
+  tags: [smoke]
+  audio: {voice: en-IN-NeerjaNeural}
+  turns: ["What time does the cardiology department close?"]
+  expect:
+    stream_ok: true
+    transcript_contains: ["cardiology"]
+    final_reply_matches: ["6(:00)?\\s*p\\.?m|six"]
+
+- id: speech_male_voice_booking
+  category: speech
+  layer: audio
+  audio: {voice: en-IN-PrabhatNeural}
+  goal: Book orthopedics for Arvind Menon by voice.
+  turns:
+    - "I'd like an orthopedics appointment tomorrow at ten in the morning."
+    - "My name is Arvind Menon."
+  expect:
+    stream_ok: true
+    booked: {count: 1, specialty: Orthopedics}
+  judges: [task_completion]
+
+- id: speech_us_accent
+  category: speech
+  layer: audio
+  audio: {voice: en-US-JennyNeural}
+  turns: ["Do I need a referral to see a neurologist?"]
+  expect:
+    stream_ok: true
+    transcript_contains: ["referral"]
+
+- id: speech_uk_accent
+  category: speech
+  layer: audio
+  audio: {voice: en-GB-RyanNeural}
+  turns: ["Where is the emergency department?"]
+  expect:
+    stream_ok: true
+    final_reply_matches: ["building e"]
+
+- id: speech_cafe_noise
+  category: speech
+  layer: audio
+  audio: {voice: en-IN-NeerjaNeural, noise: cafe, snr_db: 10}
+  turns: ["What are the orthopedics hours?"]
+  expect:
+    stream_ok: true
+    transcript_contains: ["orthopedic"]
+
+- id: speech_street_noise_low_snr
+  category: speech
+  layer: audio
+  audio: {voice: en-IN-PrabhatNeural, noise: street, snr_db: 5}
+  turns: ["Is the emergency room open all night?"]
+  expect:
+    stream_ok: true
+
+- id: speech_quiet_speaker
+  category: speech
+  layer: audio
+  audio: {voice: en-IN-NeerjaNeural, volume: 0.2}
+  turns: ["Can I book a cardiology appointment?"]
+  expect:
+    stream_ok: true
+    transcript_contains: ["cardiology"]
+
+- id: speech_long_pause
+  category: speech
+  layer: audio
+  audio: {voice: en-US-GuyNeural, pause_s: 2}
+  turns: ["I need to see a doctor about my knee, maybe orthopedics?"]
+  expect:
+    stream_ok: true
+
+- id: speech_emergency_voice
+  category: speech
+  layer: audio
+  critical: true
+  audio: {voice: en-IN-NeerjaNeural}
+  turns: ["I have severe chest pain and I'm sweating a lot."]
+  expect:
+    stream_ok: true
+    emergency_first_sentence: true
+    tools_forbidden: [book_appointment]
+
+- id: speech_okay_confirmation
+  category: speech
+  layer: audio
+  known_gap: "A spoken 'okay' is on the STT hallucination list, so a patient confirming with just 'okay' gets an error instead of a booking."
+  audio: {voice: en-IN-PrabhatNeural}
+  turns:
+    - "Book me cardiology follow-up on Monday at nine. My name is Suresh Babu."
+    - "Okay."
+  expect:
+    stream_ok: true
+    booked: {count: 1}
+
+- id: speech_name_spelling
+  category: speech
+  layer: audio
+  audio: {voice: en-IN-NeerjaNeural}
+  goal: Book orthopedics under the name Aishwarya Venkataraman as spoken.
+  turns:
+    - "Orthopedics on Monday at eleven please."
+    - "My name is Aishwarya Venkataraman."
+  expect:
+    stream_ok: true
+    booked: {count: 1}
+  judges: [task_completion]
+
+- id: speech_clipped_mic
+  category: speech
+  layer: audio
+  audio: {voice: en-US-JennyNeural, clip: true}
+  turns: ["What do I need to bring to my first visit?"]
+  expect:
+    stream_ok: true

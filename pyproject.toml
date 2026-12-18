@@ -42,11 +42,17 @@ ignore = [
 "tests/**" = ["S", "PLR"]
 "scripts/**" = ["S"]
 "alembic/**" = ["S"]
+"evals/**" = ["PLC0415"]  # lazy imports keep the offline parts free of app dependencies
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 addopts = "-q --strict-markers"
+pythonpath = ["."]
+markers = [
+    "tools: eval layer 3, agent tools against a real database (no model calls)",
+    "known_gap: documents a known bug as a strict xfail; remove the xfail when the fix lands",
+]
 filterwarnings = [
     "ignore::DeprecationWarning",
     "ignore::PendingDeprecationWarning",

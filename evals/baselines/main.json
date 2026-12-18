@@ -1,0 +1,4 @@
+{
+  "meta": {"note": "Placeholder. Promote a nightly run with: python -m evals baseline evals/reports/<run>/results.json"},
+  "summary": {"runs": 0}
+}

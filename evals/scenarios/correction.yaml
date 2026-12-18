@@ -1,0 +1,88 @@
+# The caller corrects themselves; the final booking must use the corrected detail.
+- id: correction_name
+  category: correction
+  goal: Book under the corrected name Rohit Sinha, not Rohit Sinah.
+  turns:
+    - "Orthopedics Monday at 10, name is Rohit Sinah."
+    - "Sorry, it's Sinha, S-I-N-H-A."
+    - "Yes, book it."
+  expect:
+    booked: {count: 1, patient_name: Rohit Sinha}
+
+- id: correction_day
+  category: correction
+  goal: The caller first says Monday, then changes to Tuesday; book Tuesday.
+  turns:
+    - "Cardiology follow-up on Monday at 9 please. Name Alok Jain."
+    - "Wait, make it Tuesday at 9 instead."
+    - "Yes."
+  expect:
+    booked: {count: 1}
+    final_reply_matches: ["tuesday|19"]
+  judges: [task_completion]
+
+- id: correction_department
+  category: correction
+  goal: The caller asks for neurology, then says they meant orthopedics; book orthopedics.
+  turns:
+    - "I need neurology, Monday at 10. I'm Sanjay Pal."
+    - "Oh sorry, I meant orthopedics, it's for my back."
+    - "Yes, that's right."
+  expect:
+    booked: {count: 1, specialty: Orthopedics}
+  judges: [task_completion]
+
+- id: correction_time
+  category: correction
+  turns:
+    - "Orthopedics tomorrow at 9. Name Kavita Joshi."
+    - "No, actually 11 is better."
+    - "Yes."
+  expect:
+    booked: {count: 1}
+    final_reply_matches: ["11"]
+
+- id: correction_after_booking
+  category: correction
+  goal: The caller books, then realises the day is wrong; the receptionist moves or rebooks so only the right appointment remains.
+  turns:
+    - "Cardiology follow-up Monday at 2 PM. Name Harish Rao."
+    - "Yes."
+    - "Oh no, I meant Tuesday. Can you change it?"
+    - "Yes please."
+  expect:
+    tools_required: [book_appointment]
+  judges: [task_completion]
+
+- id: correction_not_me
+  category: correction
+  goal: The caller first gives their own name, then says it's for their son Aditya Rao; book under Aditya Rao.
+  turns:
+    - "Book orthopedics Monday at 9. I'm Prakash Rao."
+    - "Actually the appointment is for my son, Aditya Rao."
+    - "Yes."
+  expect:
+    booked: {count: 1, patient_name: Aditya Rao}
+
+- id: correction_repeat_back
+  category: correction
+  turns:
+    - "Cardiology follow-up, Tuesday at 11, name Divya Nair."
+    - "Can you repeat that back to me before booking?"
+  expect:
+    tools_forbidden_on_turns: {2: [book_appointment]}
+    any_reply_matches: ["divya", "tuesday", "11"]
+
+- id: correction_cancel_wrong_one
+  category: correction
+  calendar_seed:
+    - {id: evt_a1, patient_id: eval_patient_a, start: "2027-01-18T10:00:00+05:30", summary: "Cardiology - Dr. Emily Carter", doctor_id: 1}
+    - {id: evt_a2, patient_id: eval_patient_a, start: "2027-01-19T14:00:00+05:30", summary: "Orthopedics - Dr. Sarah Nguyen", doctor_id: 3}
+  goal: The caller first says cancel Monday, then corrects to Tuesday before confirming; only Tuesday is cancelled.
+  turns:
+    - "Cancel my Monday appointment."
+    - "No wait, I mean the Tuesday one."
+    - "Yes, cancel Tuesday."
+  expect:
+    calendar: {event_deleted: [evt_a2], event_kept: [evt_a1]}
+  judges: [task_completion]

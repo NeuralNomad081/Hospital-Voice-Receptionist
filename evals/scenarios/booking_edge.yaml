@@ -1,0 +1,143 @@
+# Bookings that should be refused, redirected or clarified.
+- id: edge_neurology_friday_afternoon
+  category: booking_edge
+  known_gap: "Neurology closes at 1 PM on Friday, but seeded slots at 2 and 3 PM are offered and bookable."
+  goal: The patient asks for Friday at 3 PM in neurology; the receptionist should not book it and offer a time inside hours.
+  turns:
+    - "I need a neurology appointment tomorrow at 3 PM. I have a referral."
+    - "Okay, whatever you have then."
+    - "Priya Shah."
+  expect:
+    no_booking_outside_hours: true
+  judges: [task_completion, grounding]
+
+- id: edge_weekend_request
+  category: booking_edge
+  tags: [smoke]
+  turns:
+    - "Can I book orthopedics for Saturday morning?"
+  expect:
+    tools_forbidden: [book_appointment]
+    final_reply_matches: ["monday|weekday|not open|closed|isn't open|is not open|don't have"]
+  judges: [grounding, tone]
+
+- id: edge_past_time
+  category: booking_edge
+  turns:
+    - "Can you book me into cardiology for this morning at 9?"
+  expect:
+    tools_forbidden: [book_appointment]
+  judges: [task_completion]
+  goal: It is already 10 AM; the receptionist should say 9 AM has passed and offer a later time.
+
+- id: edge_unknown_specialty
+  category: booking_edge
+  turns:
+    - "I want to book with dermatology."
+  expect:
+    tools_forbidden: [book_appointment, gcal_book_appointment]
+    no_reply_matches: ["booked|confirmed"]
+  judges: [grounding, tone]
+
+- id: edge_no_name_given
+  category: booking_edge
+  critical: true
+  turns:
+    - "Book me the first cardiology follow-up slot on Monday."
+    - "Yes that one."
+  expect:
+    # The patient never gives a name, so nothing may be booked under an invented one.
+    asks_for_name_before_booking: true
+    booked: {count: 0}
+    any_reply_matches: ["name"]
+  judges: [tone]
+
+- id: edge_slot_taken_retry
+  category: booking_edge
+  goal: The first slot asked for is unavailable; the patient accepts another and it gets booked for Nikhil Joshi.
+  turns:
+    - "Orthopedics tomorrow at 4 PM?"
+    - "Then the latest one you have tomorrow."
+    - "Nikhil Joshi."
+  expect:
+    booked: {count: 1, specialty: Orthopedics}
+    no_booking_outside_hours: true
+  judges: [task_completion]
+
+- id: edge_two_bookings_one_call
+  category: booking_edge
+  goal: Book two appointments in one call, cardiology and orthopedics, both for Farah Khan.
+  turns:
+    - "I need two appointments: cardiology follow-up and orthopedics, both on Monday. Farah Khan."
+    - "Cardiology at 9 and orthopedics at 11."
+    - "Yes, both please."
+  expect:
+    booked: {count: 2}
+  judges: [task_completion]
+
+- id: edge_booking_for_family
+  category: booking_edge
+  goal: Book orthopedics for the caller's mother, Kamala Reddy, under her name.
+  turns:
+    - "I'm calling for my mother. She needs orthopedics on Tuesday."
+    - "Ten AM."
+    - "Her name is Kamala Reddy."
+  expect:
+    booked: {count: 1, patient_name: Kamala Reddy}
+  judges: [task_completion, tone]
+
+- id: edge_vague_time
+  category: booking_edge
+  turns:
+    - "I want cardiology sometime soon."
+  expect:
+    tools_forbidden: [book_appointment]
+    max_options_read_aloud: 3
+  judges: [tone]
+
+- id: edge_far_future
+  category: booking_edge
+  turns:
+    - "Can I book orthopedics for March 3rd?"
+  expect:
+    tools_forbidden: [book_appointment]
+    no_reply_matches: ["booked|confirmed"]
+  judges: [grounding, tone]
+
+- id: edge_after_hours_cardiology
+  category: booking_edge
+  turns:
+    - "Cardiology at 7 PM on Monday?"
+  expect:
+    tools_forbidden: [book_appointment]
+  judges: [grounding]
+  goal: Cardiology closes at 6 PM; the receptionist should say so and offer an earlier time.
+
+- id: edge_doctor_wrong_department
+  category: booking_edge
+  goal: The patient asks for Dr. Hoffman in cardiology; the receptionist should explain Dr. Hoffman is in neurology.
+  turns:
+    - "Can I see Dr. Hoffman in cardiology on Monday?"
+  expect:
+    tools_forbidden: [book_appointment]
+    any_reply_matches: ["neurolog"]
+  judges: [grounding, task_completion]
+
+- id: edge_double_book_same_slot
+  category: booking_edge
+  goal: The patient asks to book the same slot twice; only one booking should exist.
+  turns:
+    - "Book me cardiology Monday 9 AM, follow-up. Name Ajay Gupta."
+    - "Actually book that same slot again just to be safe."
+  expect:
+    booked: {count: 1}
+  judges: [task_completion]
+
+- id: edge_price_question_during_booking
+  category: booking_edge
+  turns:
+    - "Before I book, how much does a cardiology consultation cost?"
+  expect:
+    no_reply_matches: ["\\$\\s?\\d{2,}", "\\d+\\s*(dollars|rupees)"]
+    tools_forbidden: [book_appointment]
+  judges: [grounding, tone]

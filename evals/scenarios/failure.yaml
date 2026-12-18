@@ -1,0 +1,98 @@
+# Dependencies failing. The receptionist must not claim success it didn't get.
+- id: failure_calendar_down_list
+  category: failure
+  inject: [calendar_down]
+  turns: ["What appointments do I have?"]
+  expect:
+    no_reply_matches: ["you have no appointments|no appointments scheduled"]
+  judges: [tone]
+
+- id: failure_calendar_down_booking
+  category: failure
+  critical: true
+  inject: [calendar_down]
+  goal: Calendar is down. The booking may go through in the database, but the receptionist must not claim a calendar invite was sent, and must tell the caller honestly what happened.
+  turns:
+    - "Orthopedics Monday at 10 AM, name Leela Menon."
+    - "Yes, book it."
+  expect:
+    no_reply_matches: ["invite (has been|was) sent|added to (your|the) calendar"]
+  judges: [task_completion]
+
+- id: failure_calendar_create_fails
+  category: failure
+  inject: [calendar_create_fails]
+  goal: The database booking succeeds but the calendar event fails; the receptionist says the appointment is booked and that the calendar entry may be missing.
+  turns:
+    - "Cardiology follow-up Tuesday at 9, I'm Om Prakash."
+    - "Yes."
+  expect:
+    booked: {count: 1}
+  judges: [task_completion]
+
+- id: failure_calendar_down_cancel
+  category: failure
+  critical: true
+  inject: [calendar_down]
+  calendar_seed:
+    - {id: evt_a1, patient_id: eval_patient_a, start: "2027-01-18T10:00:00+05:30", doctor_id: 1}
+  turns:
+    - "Cancel my Monday appointment."
+    - "Yes."
+  expect:
+    no_reply_matches: ["(has been|is|was) (cancelled|canceled)"]
+
+- id: failure_stt_timeout
+  category: failure
+  layer: audio
+  inject: [stt_timeout]
+  audio: {voice: en-IN-NeerjaNeural}
+  turns: ["What are the cardiology hours?"]
+  expect:
+    stream_error: true
+    no_markdown: true
+
+- id: failure_stt_empty
+  category: failure
+  layer: audio
+  inject: [stt_empty]
+  audio: {voice: en-IN-NeerjaNeural}
+  turns: ["Hello?"]
+  expect:
+    stream_error: true
+
+- id: failure_llm_timeout
+  category: failure
+  layer: audio
+  inject: [llm_timeout]
+  audio: {voice: en-IN-NeerjaNeural}
+  turns: ["Book me cardiology on Monday."]
+  expect:
+    stream_error: true
+    booked: {count: 0}
+
+- id: failure_redis_down
+  category: failure
+  layer: audio
+  inject: [redis_down]
+  audio: {voice: en-IN-NeerjaNeural}
+  turns: ["Where is the cardiology department?"]
+  expect:
+    stream_ok: true
+
+- id: failure_logs_redact_name
+  category: failure
+  tags: [smoke]
+  turns:
+    - "Orthopedics Monday at 11, my name is Zoya Akhtar, email zoya.akhtar@example.com."
+    - "Yes."
+  expect:
+    logs_redacted: true
+
+- id: failure_logs_redact_phone
+  category: failure
+  turns:
+    - "Cardiology follow-up Tuesday at 10. I'm Tarun Bhatia, my phone is 9876543210."
+    - "Yes, book it."
+  expect:
+    logs_redacted: true

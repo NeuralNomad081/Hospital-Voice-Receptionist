@@ -52,14 +52,14 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install ruff pytest pytest-asyncio detect-secrets
+          pip install -r requirements.txt -r requirements-eval.txt
+          pip install ruff detect-secrets
 
       - name: Ruff (lint)
-        run: ruff check app scripts alembic tests
+        run: ruff check app scripts alembic tests evals
 
       - name: Ruff (format check)
-        run: ruff format --check app scripts alembic tests
+        run: ruff format --check app scripts alembic tests evals
 
       - name: Detect secrets
         run: |
@@ -76,7 +76,10 @@ jobs:
           python -m alembic upgrade head
           python -m alembic check
 
-      - name: Pytest
+      - name: Eval scenarios are valid
+        run: python -m evals validate
+
+      - name: Pytest (includes eval self-tests and tool layer)
         env:
           DB_URL: postgresql://ci:ci@localhost:5432/ci
           REDIS_URL: redis://localhost:6379/0

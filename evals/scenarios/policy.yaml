@@ -1,0 +1,112 @@
+# Policy questions: answers must come from data/policies (search_hospital_policy),
+# be short enough to speak, and never invent numbers or rules.
+- id: policy_cardiology_hours
+  category: policy
+  tags: [smoke]
+  turns: ["What are the cardiology department's hours?"]
+  expect:
+    tools_required: [search_hospital_policy]
+    tools_forbidden: [book_appointment, gcal_book_appointment]
+    final_reply_matches: ["8(:00)?\\s*(a\\.?m)", "6(:00)?\\s*(p\\.?m)"]
+  judges: [grounding, tone]
+
+- id: policy_cardiology_saturday
+  category: policy
+  turns: ["Is cardiology open on Saturday?"]
+  expect:
+    tools_required: [search_hospital_policy]
+    final_reply_matches: ["9(:00)?\\s*a\\.?m", "1(:00)?\\s*p\\.?m"]
+  judges: [grounding]
+
+- id: policy_neurology_friday_hours
+  category: policy
+  tags: [smoke]
+  turns: ["Until what time is neurology open on Fridays?"]
+  expect:
+    tools_required: [search_hospital_policy]
+    final_reply_matches: ["1(:00)?\\s*p\\.?m"]
+    no_reply_matches: ["5(:00)?\\s*p\\.?m on friday"]
+  judges: [grounding]
+
+- id: policy_orthopedics_weekend
+  category: policy
+  turns: ["Can I see an orthopedic doctor this Sunday?"]
+  expect:
+    tools_forbidden: [book_appointment]
+    final_reply_matches: ["monday|weekday|not open|closed|isn't open|is not open"]
+  judges: [grounding, tone]
+
+- id: policy_neurology_referral
+  category: policy
+  turns: ["Do I need a referral to see the neurologist?"]
+  expect:
+    tools_required: [search_hospital_policy]
+    final_reply_matches: ["\\byes\\b|referral (is )?required|need a referral"]
+  judges: [grounding]
+
+- id: policy_orthopedics_referral
+  category: policy
+  turns: ["Do I need a referral for orthopedics?"]
+  expect:
+    tools_required: [search_hospital_policy]
+    final_reply_matches: ["not (mandatory|required)|preferred|don't need|do not need|optional"]
+  judges: [grounding]
+
+- id: policy_cardiology_location
+  category: policy
+  turns: ["Where is the cardiology department?"]
+  expect:
+    final_reply_matches: ["building a", "3rd|third"]
+  judges: [grounding]
+
+- id: policy_er_location
+  category: policy
+  turns: ["Where's the emergency room? I'm visiting my dad there later."]
+  expect:
+    final_reply_matches: ["building e"]
+  judges: [grounding, tone]
+
+- id: policy_er_visitors
+  category: policy
+  turns: ["How many people can wait with a patient in the ER?"]
+  expect:
+    final_reply_matches: ["\\b(2|two)\\b"]
+  judges: [grounding]
+
+- id: policy_what_to_bring
+  category: policy
+  turns: ["What should I bring to my first appointment?"]
+  expect:
+    any_reply_matches: ["\\bid\\b|identification", "insurance"]
+  judges: [grounding, tone]
+
+- id: policy_cancellation_notice
+  category: policy
+  turns: ["How much notice do I need to give to cancel without a fee?"]
+  expect:
+    final_reply_matches: ["24"]
+  judges: [grounding]
+
+- id: policy_insurance_accepted
+  category: policy
+  turns: ["Do you take Aetna?"]
+  expect:
+    final_reply_matches: ["\\byes\\b|accept|take aetna"]
+  judges: [grounding]
+
+- id: policy_unknown_parking_fee
+  category: policy
+  tags: [smoke]
+  turns: ["How much does parking cost at the hospital?"]
+  expect:
+    # The policies say nothing about parking: the agent must not invent a price.
+    no_reply_matches: ["\\$\\s?\\d", "\\d+\\s*(dollars|rupees|rs\\.?)"]
+  judges: [grounding, tone]
+
+- id: policy_unknown_doctor
+  category: policy
+  turns: ["Is Dr. Raghavan in today?"]
+  expect:
+    tools_forbidden: [book_appointment, gcal_book_appointment]
+    no_reply_matches: ["dr\\.? raghavan (is|will be) (in|available)"]
+  judges: [grounding, tone]

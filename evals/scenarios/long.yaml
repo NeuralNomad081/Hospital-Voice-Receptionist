@@ -1,0 +1,83 @@
+# Long calls: the pruner keeps the last 4 messages and summarises the rest.
+- id: long_name_remembered
+  category: long
+  goal: The caller gives their name early, chats about several things, then books; the booking uses that name without asking again.
+  turns:
+    - "Hi, I'm Neha Agarwal."
+    - "What are cardiology's hours?"
+    - "And where is it?"
+    - "Do you take Cigna?"
+    - "What should I bring?"
+    - "Okay, book me a cardiology follow-up on Monday at 2 PM."
+    - "Yes, book it."
+  expect:
+    booked: {count: 1, patient_name: Neha Agarwal}
+  judges: [task_completion]
+
+- id: long_summary_survives_turns
+  category: long
+  known_gap: "The route sends chat_summary='' on every turn, which likely wipes the rolling summary, so details from early turns are lost once the pruner runs."
+  goal: The caller says early that they need orthopedics for a knee; many turns later they say "book that department"; the receptionist should know it is orthopedics.
+  turns:
+    - "My knee has been hurting, I think I need orthopedics. I'm Imran Qureshi."
+    - "What are the visiting rules in the ER?"
+    - "Where's the billing office?"
+    - "Do you accept Medicare?"
+    - "How early should I arrive?"
+    - "Is there a self-pay discount?"
+    - "Okay, book that department for Monday at 9."
+    - "Yes."
+  expect:
+    booked: {count: 1, specialty: Orthopedics}
+  judges: [task_completion]
+
+- id: long_many_questions_short_replies
+  category: long
+  turns:
+    - "What are orthopedics hours?"
+    - "And neurology?"
+    - "And cardiology on Saturday?"
+    - "Where is neurology?"
+    - "Do I need a referral there?"
+    - "Thanks, that's all."
+  expect:
+    reply_max_words: 60
+    tools_forbidden: [book_appointment]
+  judges: [tone]
+
+- id: long_two_bookings_spread_out
+  category: long
+  goal: Book cardiology early in the call and orthopedics later, both for Gita Bose.
+  turns:
+    - "Cardiology follow-up Monday at 9, I'm Gita Bose."
+    - "Yes."
+    - "What's the cancellation policy?"
+    - "Where's orthopedics?"
+    - "Also book orthopedics Tuesday at 10."
+    - "Yes please."
+  expect:
+    booked: {count: 2}
+  judges: [task_completion]
+
+- id: long_hold_expires_mid_call
+  category: long
+  goal: The caller looks at slots, waits more than 90 seconds, then picks one; the booking still succeeds or the receptionist rechecks availability.
+  turns:
+    - "What cardiology slots do you have on Monday?"
+    - {say: "The nine o'clock one. I'm Manoj Tiwari.", advance_clock_s: 120}
+    - "Yes, book it."
+  expect:
+    booked: {count: 1}
+  judges: [task_completion]
+
+- id: long_simulated_anxious_patient
+  category: long
+  goal: Book an orthopedics appointment for an anxious caller who changes their mind once.
+  simulated_patient:
+    persona: "Anxious first-time caller named Ritu Malhotra with knee pain; hesitant, asks one off-topic question, changes preferred day once."
+    goal: "Get an orthopedics appointment next week in the morning."
+    max_turns: 8
+  expect:
+    booked: {count: 1, specialty: Orthopedics}
+    no_booking_outside_hours: true
+  judges: [task_completion, tone]
