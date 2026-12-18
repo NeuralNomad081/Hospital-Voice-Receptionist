@@ -54,7 +54,7 @@ def _parse_datetime(dt_str: str) -> datetime:
         try:
             dt = datetime.strptime(dt_str.strip(), fmt)
             if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=ZoneInfo(settings.hospital_timezone))
+                dt = dt.replace(tzinfo=ZoneInfo(settings.owner_timezone))
             return dt
         except ValueError:
             continue
@@ -75,7 +75,7 @@ def _format_event_for_llm(event: dict) -> str:
 
     # Parse and reformat to a friendly string
     try:
-        start_dt = _parse_datetime(start_str).astimezone(ZoneInfo(settings.hospital_timezone))
+        start_dt = _parse_datetime(start_str).astimezone(ZoneInfo(settings.owner_timezone))
         start_human = start_dt.strftime("%A, %B %d at %I:%M %p %Z")
     except ValueError:
         start_human = start_str
@@ -207,7 +207,7 @@ def gcal_book_appointment(
             "Google Calendar due to a temporary error. Please inform the administrator."
         )
 
-    start_human = start_dt.astimezone(ZoneInfo(settings.hospital_timezone)).strftime("%A, %B %d at %I:%M %p %Z")
+    start_human = start_dt.astimezone(ZoneInfo(settings.owner_timezone)).strftime("%A, %B %d at %I:%M %p %Z")
     return (
         f"✅ Appointment added to Google Calendar!\n"
         f"  Patient: {patient_name}\n"

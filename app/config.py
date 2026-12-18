@@ -23,8 +23,36 @@ class Settings(BaseSettings):
     # Per-LLM-call timeout passed into ChatGoogleGenerativeAI.
     llm_call_timeout_seconds: int = 30
 
-    # Hospital timezone — used by node clock + slot scheduler. Must be a valid IANA name.
-    hospital_timezone: str = "Asia/Kolkata"
+    # Owner timezone — used by the node clock and the scheduler. Must be a valid IANA name.
+    owner_timezone: str = "Asia/Kolkata"
+
+    # Owner identity (single-owner assistant)
+    owner_first_name: str = ""
+    owner_phone: str = ""
+    owner_clerk_user_id: str = ""
+    # Only trust "caller ID == owner's phone" as the owner when forwarded calls are known
+    # to carry the ORIGINAL caller's number. Off by default (see design doc).
+    owner_caller_id_trusted: bool = False
+
+    # Fernet key for encrypting the owner's Google refresh token at rest.
+    token_encryption_key: str = ""
+
+    # Google OAuth (owner's own calendar)
+    google_oauth_client_id: str = ""
+    google_oauth_client_secret: str = ""
+    google_oauth_redirect_uri: str = ""
+    frontend_base_url: str = "http://localhost:3000"
+
+    # Telegram (owner notifications + approvals)
+    telegram_bot_token: str = ""
+    telegram_owner_chat_id: str = ""
+    telegram_webhook_secret: str = ""
+
+    # Sarvam (phone STT/TTS for Hindi, English, Hinglish)
+    sarvam_api_key: str = ""
+
+    # Pending bookings from unknown callers expire after this many hours.
+    pending_expiry_hours: int = 24
 
     # Google AI
     google_api_key: str = ""
@@ -39,9 +67,6 @@ class Settings(BaseSettings):
 
     # TTS
     edge_tts_voice: str = "en-US-AriaNeural"
-
-    # RAG
-    policies_dir: str = "data/policies"
 
     # Database
     db_url: str = "sqlite:///./receptionist.db"
@@ -82,6 +107,18 @@ def _validate_for_production() -> None:
         missing.append("FRONTEND_CORS_ORIGINS (must list at least one origin)")
     if "*" in origins:
         raise RuntimeError("FRONTEND_CORS_ORIGINS=* is not allowed in production (allow_credentials=True).")
+    for name in (
+        "owner_clerk_user_id",
+        "token_encryption_key",
+        "telegram_bot_token",
+        "telegram_owner_chat_id",
+        "telegram_webhook_secret",
+        "google_oauth_client_id",
+        "google_oauth_client_secret",
+        "google_oauth_redirect_uri",
+    ):
+        if not getattr(settings, name):
+            missing.append(name.upper())
     if settings.db_url.startswith("sqlite"):
         missing.append("DB_URL (sqlite is not allowed in production)")
     if missing:

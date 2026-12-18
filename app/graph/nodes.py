@@ -16,8 +16,6 @@ from langgraph.prebuilt import ToolNode
 
 from app.config import settings
 from app.graph.state import AgentState
-from app.tools.db_tools import book_appointment, check_availability
-from app.tools.rag_tool import search_hospital_policy
 from app.tools.calendar_tools import (
     gcal_list_appointments,
     gcal_book_appointment,
@@ -34,11 +32,6 @@ logger = logging.getLogger(__name__)
 from langchain_google_genai import ChatGoogleGenerativeAI
 
 _tools = [
-    # Hospital knowledge base
-    search_hospital_policy,
-    # Appointment slot database (availability + booking records)
-    check_availability,
-    book_appointment,
     # Google Calendar sync (read, write, edit, cancel)
     gcal_list_appointments,
     gcal_book_appointment,
@@ -96,7 +89,7 @@ def _build_system_message(chat_summary: str = "") -> SystemMessage:
     Called fresh on every turn so the LLM always has an accurate clock.
     If a chat_summary is provided, it is appended to the prompt.
     """
-    tz = ZoneInfo(settings.hospital_timezone)
+    tz = ZoneInfo(settings.owner_timezone)
     now = datetime.now(tz)
     date_str = now.strftime("%A, %d %B %Y")   # e.g. "Saturday, 25 May 2025"
     time_str = now.strftime("%I:%M %p %Z")

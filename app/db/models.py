@@ -1,66 +1,89 @@
-from datetime import datetime
+"""
+models.py
+Personal-assistant data model (single owner).
 
-from datetime import datetime, timedelta, timezone
+  owner_settings   : one row (id=1) — Google token, timezone, scheduling prefs
+  contacts         : people the owner knows; `auto_book` grants direct booking
+  calls            : one row per phone call the assistant answered
+  pending_bookings : slots unknown callers asked for, awaiting owner approval
+"""
+from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, UniqueConstraint
-from sqlalchemy.orm import relationship
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text
 
 from app.db.database import Base
 
 
-class Doctor(Base):
-    __tablename__ = "doctors"
+def utcnow() -> datetime:
+    return datetime.now(UTC)
 
-    id = Column(Integer, primary_key=True, index=True)
+
+class OwnerSettings(Base):
+    __tablename__ = "owner_settings"
+
+    id = Column(Integer, primary_key=True)
+    google_refresh_token_enc = Column(Text, nullable=True)
+    timezone = Column(String, nullable=False, default="Asia/Kolkata")
+    work_days = Column(String, nullable=False, default="0,1,2,3,4")  # 0 = Monday
+    work_start = Column(String, nullable=False, default="10:00")
+    work_end = Column(String, nullable=False, default="19:00")
+    default_duration_min = Column(Integer, nullable=False, default=30)
+    buffer_min = Column(Integer, nullable=False, default=15)
+    max_per_day = Column(Integer, nullable=False, default=5)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class Contact(Base):
+    __tablename__ = "contacts"
+
+    id = Column(Integer, primary_key=True)
     name = Column(String, nullable=False)
-    specialty = Column(String, nullable=False, index=True)
-
-    slots = relationship("AppointmentSlot", back_populates="doctor")
-
-
-class AppointmentSlot(Base):
-    __tablename__ = "appointment_slots"
-    __table_args__ = (
-        UniqueConstraint("doctor_id", "slot_datetime", name="uq_doctor_slot_time"),
-    )
-
-    id = Column(Integer, primary_key=True, index=True)
-    doctor_id = Column(Integer, ForeignKey("doctors.id"), nullable=False, index=True)
-    slot_datetime = Column(DateTime(timezone=True), nullable=False, index=True)
-    is_booked = Column(Boolean, default=False, nullable=False, index=True)
-    patient_name = Column(String, nullable=True)
-
-    doctor = relationship("Doctor", back_populates="slots")
+    phone_e164 = Column(String, nullable=False, unique=True, index=True)
+    email = Column(String, nullable=True)
+    auto_book = Column(Boolean, nullable=False, default=False)
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
 
 
-class Patient(Base):
-    __tablename__ = "patients"
+class Call(Base):
+    __tablename__ = "calls"
 
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String, nullable=False)
-    dob = Column(String, nullable=True)  # ISO date string: "YYYY-MM-DD"
-
-
-class SlotReservation(Base):
-    """
-    Soft-hold on a slot for a single user while they're confirming a booking.
-    Expires after RESERVATION_TTL_SECONDS. Cleared on book_appointment.
-    """
-    __tablename__ = "slot_reservations"
-    __table_args__ = (
-        UniqueConstraint("slot_id", name="uq_reservation_slot"),
-    )
-
-    id = Column(Integer, primary_key=True, index=True)
-    slot_id = Column(Integer, ForeignKey("appointment_slots.id"), nullable=False, index=True)
-    user_id = Column(String, nullable=False, index=True)
-    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
-
-    slot = relationship("AppointmentSlot")
+    id = Column(Integer, primary_key=True)
+    provider_call_id = Column(String, nullable=False, unique=True, index=True)
+    from_e164 = Column(String, nullable=True)
+    role = Column(String, nullable=False, default="unknown")  # owner | known | unknown
+    contact_id = Column(Integer, ForeignKey("contacts.id", ondelete="SET NULL"), nullable=True)
+    started_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    ended_at = Column(DateTime(timezone=True), nullable=True)
+    summary = Column(Text, nullable=True)
+    outcome = Column(String, nullable=False, default="no_action")  # booked | pending | message | no_action
+    message = Column(Text, nullable=True)
+    callback_requested = Column(Boolean, nullable=False, default=False)
 
 
-RESERVATION_TTL_SECONDS = 90
+class PendingBooking(Base):
+    __tablename__ = "pending_bookings"
+
+    id = Column(Integer, primary_key=True)
+    call_id = Column(Integer, ForeignKey("calls.id", ondelete="SET NULL"), nullable=True)
+    caller_name = Column(String, nullable=False)
+    caller_e164 = Column(String, nullable=True)
+    caller_email = Column(String, nullable=True)
+    start_at = Column(DateTime(timezone=True), nullable=False)
+    end_at = Column(DateTime(timezone=True), nullable=False)
+    purpose = Column(Text, nullable=False)
+    status = Column(String, nullable=False, default="pending")  # pending | approved | declined | expired
+    event_id = Column(String, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    decided_at = Column(DateTime(timezone=True), nullable=True)
 
 
-def reservation_expiry_now() -> datetime:
-    return datetime.now(timezone.utc) + timedelta(seconds=RESERVATION_TTL_SECONDS)
+def get_owner_settings(db) -> OwnerSettings:
+    """Return the single settings row, creating it with defaults if absent."""
+    row = db.get(OwnerSettings, 1)
+    if row is None:
+        row = OwnerSettings(id=1)
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+    return row
