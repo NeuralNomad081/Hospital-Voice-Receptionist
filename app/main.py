@@ -29,6 +29,7 @@ from slowapi.middleware import SlowAPIMiddleware
 from app.config import settings, get_allowed_origins, _validate_for_production
 from app.api.limiter import limiter
 from app.api.routes import router
+from app.api.telegram_routes import router as telegram_router
 from app.db.database import Base, engine
 from app.graph.builder import setup_checkpointer, teardown_checkpointer
 from app.cache import get_redis_client
@@ -131,3 +132,4 @@ async def healthz():
 
 # API routes
 app.include_router(router)
+app.include_router(telegram_router)
