@@ -121,7 +121,7 @@ export default function ChatPage() {
           <div className="header-inner">
             <Link href="/" className="logo">
               <div className="logo-icon" aria-hidden="true">✚</div>
-              <span>City General Hospital</span>
+              <span>Your assistant</span>
             </Link>
 
             <div className={`status-badge ${statusState}`} id="status-badge" aria-live="polite">
@@ -146,7 +146,7 @@ export default function ChatPage() {
 
         <main className="main-content">
           <section className="hero" aria-labelledby="hero-heading">
-            <h1 id="hero-heading">AI Receptionist</h1>
+            <h1 id="hero-heading">Talk to your assistant</h1>
             <p className="hero-sub">Ask about departments, hours, or book an appointment — just speak.</p>
           </section>
 

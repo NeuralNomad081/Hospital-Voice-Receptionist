@@ -166,7 +166,7 @@ export function useVoiceAssistant() {
 
         setMessages([{
           role: 'ai',
-          text: "Hello! I'm the City General Hospital AI receptionist. How can I help you today? You can ask me about department hours, available appointments, or hospital policies.",
+          text: "Hi! I'm your assistant. Ask me what's on your calendar, or to book, move or cancel something.",
         }]);
 
         const greetRes = await fetch(`${API_URL}/api/greet`, {

@@ -2,8 +2,8 @@ import { ClerkProvider } from '@clerk/nextjs'
 import './globals.css'
 
 export const metadata = {
-  title: 'Voice AI Receptionist',
-  description: 'HIPAA-conscious Voice AI Hospital Receptionist',
+  title: 'Personal Assistant',
+  description: 'Answers your calls and manages your calendar',
 }
 
 export default function RootLayout({ children }) {
