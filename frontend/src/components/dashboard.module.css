@@ -1,0 +1,47 @@
+.nav {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0.9rem 1.5rem; border-bottom: 1px solid var(--clr-border);
+  background: var(--clr-surface); position: sticky; top: 0; z-index: 10;
+}
+.brand { font-weight: 700; color: var(--clr-text); text-decoration: none; }
+.links { display: flex; gap: 1.1rem; align-items: center; }
+.links a { color: var(--clr-muted); text-decoration: none; font-size: 0.95rem; }
+.links a:hover, .links a.active { color: var(--clr-text); }
+.main { max-width: 960px; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+.header { margin-bottom: 1.5rem; }
+.header h1 { font-size: 1.6rem; margin-bottom: 0.3rem; }
+.header p { color: var(--clr-muted); }
+.card {
+  background: var(--clr-glass); border: 1px solid var(--clr-border);
+  border-radius: 0.9rem; padding: 1.1rem 1.25rem; margin-bottom: 0.9rem;
+}
+.row { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+.spread { justify-content: space-between; }
+.muted { color: var(--clr-muted); font-size: 0.9rem; }
+.badge {
+  font-size: 0.75rem; padding: 0.15rem 0.55rem; border-radius: 999px;
+  background: var(--clr-accent-dim); color: var(--clr-accent);
+}
+.form { display: grid; gap: 0.9rem; max-width: 520px; }
+.form label { display: grid; gap: 0.3rem; font-size: 0.9rem; color: var(--clr-muted); }
+.input {
+  background: var(--clr-surface); color: var(--clr-text); border: 1px solid var(--clr-border);
+  border-radius: 0.55rem; padding: 0.55rem 0.7rem; font: inherit;
+}
+.button {
+  background: var(--clr-accent); color: #04121c; border: 0; border-radius: 0.55rem;
+  padding: 0.55rem 1rem; font-weight: 600; cursor: pointer; font: inherit;
+}
+.button:disabled { opacity: 0.5; cursor: default; }
+.ghost {
+  background: transparent; color: var(--clr-text); border: 1px solid var(--clr-border);
+  border-radius: 0.55rem; padding: 0.5rem 0.9rem; cursor: pointer; font: inherit;
+}
+.error { color: hsl(0 80% 70%); margin-bottom: 1rem; }
+.ok { color: hsl(140 60% 60%); margin-bottom: 1rem; }
+.days { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.day { composes: ghost; padding: 0.35rem 0.6rem; }
+.dayOn { composes: day; background: var(--clr-accent-dim); border-color: var(--clr-accent); }
+.table { width: 100%; border-collapse: collapse; }
+.table th, .table td { text-align: left; padding: 0.6rem 0.4rem; border-bottom: 1px solid var(--clr-border); }
+.table th { color: var(--clr-muted); font-weight: 500; font-size: 0.85rem; }
