@@ -5,10 +5,8 @@ FastAPI application factory with lifespan-managed resource loading.
 Startup order:
   1. Validate production config
   2. Create DB tables (idempotent)
-  3. Seed DB if empty
-  4. Load Whisper model
-  5. Load / build pgvector store
-  6. Set up Redis LLM cache (best-effort)
+  3. LangGraph checkpointer
+  4. Set up Redis LLM cache (best-effort)
 """
 
 import logging
@@ -22,7 +20,7 @@ warnings.filterwarnings("ignore", category=UserWarning, module="multiprocessing.
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from langchain.globals import set_llm_cache
+from langchain_core.globals import set_llm_cache
 from langchain_community.cache import RedisCache
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -33,7 +31,6 @@ from app.api.limiter import limiter
 from app.api.routes import router
 from app.db.database import Base, engine
 from app.graph.builder import setup_checkpointer, teardown_checkpointer
-from app.tools.rag_tool import load_vector_store
 from app.cache import get_redis_client
 from app.logging_filters import install_pii_filter
 
@@ -51,7 +48,7 @@ async def lifespan(app: FastAPI):
     Runs on startup (before yield) and shutdown (after yield).
     Heavy models are loaded once here so they are reused across all requests.
     """
-    logger.info("=== Voice Receptionist starting up (env=%s) ===", settings.env)
+    logger.info("=== Personal Assistant starting up (env=%s) ===", settings.env)
 
     # 0. Fail loud in production if required env is missing
     _validate_for_production()
@@ -60,13 +57,9 @@ async def lifespan(app: FastAPI):
     if settings.env.lower() != "production":
         Base.metadata.create_all(bind=engine)
         logger.info("Database tables created/verified (dev only).")
-        from app.db.seed import seed_if_empty
-        seed_if_empty()
 
     # 2. LangGraph checkpointer — Postgres in prod, in-memory in dev.
     await setup_checkpointer()
-
-    # 3. RAG vector store is lazily loaded on first tool call (was a startup probe before).
 
     # 4. Redis LLM cache (best-effort, no-op if Redis is down).
     redis_client = get_redis_client()
@@ -81,7 +74,7 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
-        logger.info("=== Voice Receptionist shutting down. ===")
+        logger.info("=== Personal Assistant shutting down. ===")
         await teardown_checkpointer()
 
 
@@ -90,8 +83,8 @@ async def lifespan(app: FastAPI):
 # ---------------------------------------------------------------------------
 
 app = FastAPI(
-    title="Voice AI Receptionist",
-    description="HIPAA-conscious voice AI for hospital patient intake and FAQs.",
+    title="Personal Voice Assistant",
+    description="Single-owner voice assistant that answers calls and manages the owner's calendar.",
     version="0.1.0",
     lifespan=lifespan,
 )
