@@ -33,6 +33,9 @@ The full product has three call directions, built in this order:
     me to approve; on approval the event is created and the caller is
     notified.
 - Non-scheduling calls → takes a message.
+- **Languages:** callers may speak Hindi, English, or Hinglish (code-mixed,
+  switching mid-sentence). The assistant replies in the language the caller
+  is using.
 - After every call I get a summary: who, why, outcome, link to the event.
 
 ## Non-goals (phase 1)
@@ -130,6 +133,7 @@ Caller ──► my mobile (no answer/busy) ──forward──► Exotel/Plivo 
 
 ### Owner approval & notifications
 
+- Delivered via a Telegram bot (webhook into the API).
 - Owner gets: after-call summary for every call; approve/decline prompt for
   each pending booking (Approve / Decline / Suggest other time).
 - On approve: create the event; if the caller gave an email, it goes on the
@@ -165,6 +169,9 @@ Add:
 
 - Working hours Mon–Fri 10:00–19:00 IST, 30-min default, 15-min buffer,
   max 5 meetings/day.
+- **Owner channel: Telegram bot** (owner's choice: "whatever is easier").
+  Free, instant, inline Approve / Decline / Suggest-other-time buttons, no
+  message templates or 24 h window. WhatsApp notifications can come later.
 - Pending booking expiry 24 h.
 - Unknown callers get the owner's first name only, never phone/email/address.
 
@@ -172,9 +179,11 @@ Add:
 
 - Exotel vs. Plivo: pick whichever completes KYC for an individual and
   supports bidirectional media streaming; both have Pipecat serializers.
-- STT/TTS vendors: must meet the latency target and handle Indian English
-  (Groq Whisper is the starting point for STT; candidates for TTS include
-  Cartesia, ElevenLabs, Sarvam).
+- STT/TTS vendors: must meet the latency target and handle Hindi, English
+  and code-mixed Hinglish. Starting point: **Sarvam** for both STT and TTS
+  (built for Indian languages and code-mixing, supported by Pipecat). Groq
+  Whisper struggles with Hinglish and drifts between scripts; keep it only as
+  a fallback. Gemini handles Hinglish fine as the LLM.
 - Host for call-service (Railway / Fly / Render).
 - Repo restructure, README rewrite, removal of hospital code and migrations.
 
