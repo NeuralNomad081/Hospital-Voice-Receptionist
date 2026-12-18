@@ -31,6 +31,7 @@ ignore = [
     "PLR0911",  # too many returns
     "PLR0912",  # too many branches
     "PLR0913",  # too many arguments
+    "PLR0917",  # too many positional arguments (same intent as PLR0913)
     "PLR0915",  # too many statements
     "PLR2004",  # magic value comparison
     "S101",     # use of assert (fine in tests)
