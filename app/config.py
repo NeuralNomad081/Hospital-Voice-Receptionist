@@ -80,11 +80,7 @@ class Settings(BaseSettings):
     # (Clerk default templates don't issue `aud`). Keep empty unless you've configured a JWT template.
     clerk_jwt_audience: str = ""
 
-    # Google Calendar (Service Account)
-    # Option 1 (local dev): point google_credentials_file at a JSON key file path.
-    # Option 2 (serverless): set GOOGLE_CREDENTIALS_JSON to raw JSON OR base64-encoded JSON.
-    google_credentials_file: str = "credentials.json"
-    google_credentials_json: str = ""
+    # Google Calendar to read/write as the owner ("primary" = owner's main calendar)
     google_calendar_id: str = "primary"
 
 

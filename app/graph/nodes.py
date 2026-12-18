@@ -18,7 +18,6 @@ from app.config import settings
 from app.graph.state import AgentState
 from app.tools.calendar_tools import (
     gcal_list_appointments,
-    gcal_book_appointment,
     gcal_edit_appointment,
     gcal_cancel_appointment,
 )
@@ -34,7 +33,6 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 _tools = [
     # Google Calendar sync (read, write, edit, cancel)
     gcal_list_appointments,
-    gcal_book_appointment,
     gcal_edit_appointment,
     gcal_cancel_appointment,
 ]
