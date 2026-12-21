@@ -269,3 +269,14 @@ def test_all_day_events_keep_calendar_order(db, sent):
         tasks.send_briefing_if_due(db, NOW)
     text = sent[0][0]
     assert text.index("All day: Alpha") < text.index("All day: Beta")
+
+
+def test_a_briefing_send_that_raises_is_retried(db, monkeypatch):
+    def boom(text, buttons=None):
+        raise RuntimeError("timeout")
+
+    monkeypatch.setattr(tasks.telegram, "send_message", boom)
+    with patch.object(tasks, "get_owner_calendar", return_value=_Cal()):
+        assert tasks.send_briefing_if_due(db, NOW) is False
+        monkeypatch.setattr(tasks.telegram, "send_message", lambda text, buttons=None: True)
+        assert tasks.send_briefing_if_due(db, NOW + timedelta(minutes=5)) is True

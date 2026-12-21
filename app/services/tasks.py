@@ -159,7 +159,12 @@ def send_briefing_if_due(db, now: datetime) -> bool:
     db.commit()
     if not claimed:
         return False
-    if not telegram.send_message(text):
+    try:
+        delivered = telegram.send_message(text)
+    except Exception as exc:  # send_message shouldn't raise, but a lost briefing is worse
+        logger.warning("Briefing send failed: %s", type(exc).__name__)
+        delivered = False
+    if not delivered:
         # Not delivered: release today's claim so the next tick tries again.
         db.query(OwnerSettings).filter(
             OwnerSettings.id == row.id, OwnerSettings.briefing_sent_on == today

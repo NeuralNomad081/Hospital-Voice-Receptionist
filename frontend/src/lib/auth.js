@@ -60,20 +60,26 @@ function scheduleExpiry() {
   }, wait);
 }
 
+// Sign-in or sign-out in another tab: re-arm the expiry timer for the new session too.
+// One listener for the whole page, added with the first subscriber.
+function onStorage(e) {
+  if (e.key !== KEY) return;
+  scheduleExpiry();
+  emit();
+}
+
 function subscribe(fn) {
   listeners.add(fn);
-  // Sign-in or sign-out in another tab: re-arm the expiry timer for the new session too.
-  const onStorage = (e) => {
-    if (e.key !== KEY) return;
+  if (listeners.size === 1) {
+    window.addEventListener('storage', onStorage);
     scheduleExpiry();
-    emit();
-  };
-  window.addEventListener('storage', onStorage);
-  scheduleExpiry();
+  }
   return () => {
     listeners.delete(fn);
-    window.removeEventListener('storage', onStorage);
-    if (listeners.size === 0) clearTimeout(expiryTimer);
+    if (listeners.size === 0) {
+      window.removeEventListener('storage', onStorage);
+      clearTimeout(expiryTimer);
+    }
   };
 }
 
