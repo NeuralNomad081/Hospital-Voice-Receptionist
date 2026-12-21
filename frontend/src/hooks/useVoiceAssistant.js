@@ -71,40 +71,44 @@ export function useVoiceAssistant() {
     setIsTyping(false);
   }, []);
 
-  const playNext = useCallback(async () => {
-    if (audioQueueRef.current.length === 0) {
-      isPlayingRef.current = false;
-      currentSourceRef.current = null;
-      setIsPlaying(false);
-      setStatus('Ready');
-      setStatusState('');
-      return;
-    }
-
-    isPlayingRef.current = true;
-    setIsPlaying(true);
-    setStatus('Speaking…');
-    setStatusState('busy');
-
-    const raw = audioQueueRef.current.shift();
-    const ctx = getAudioContext();
-    try {
-      if (ctx.state === 'suspended') await ctx.resume();
-      const decoded = await ctx.decodeAudioData(raw);
-      const src = ctx.createBufferSource();
-      src.buffer = decoded;
-      src.connect(ctx.destination);
-      currentSourceRef.current = src;
-      src.onended = () => {
+  // Plays queued clips one after another. `step` calls itself when a clip ends.
+  const playNext = useCallback(() => {
+    const step = async () => {
+      if (audioQueueRef.current.length === 0) {
+        isPlayingRef.current = false;
         currentSourceRef.current = null;
-        playNext();
-      };
-      src.start(0);
-    } catch (err) {
-      console.warn('Audio playback error:', err);
-      currentSourceRef.current = null;
-      playNext();
-    }
+        setIsPlaying(false);
+        setStatus('Ready');
+        setStatusState('');
+        return;
+      }
+
+      isPlayingRef.current = true;
+      setIsPlaying(true);
+      setStatus('Speaking…');
+      setStatusState('busy');
+
+      const raw = audioQueueRef.current.shift();
+      const ctx = getAudioContext();
+      try {
+        if (ctx.state === 'suspended') await ctx.resume();
+        const decoded = await ctx.decodeAudioData(raw);
+        const src = ctx.createBufferSource();
+        src.buffer = decoded;
+        src.connect(ctx.destination);
+        currentSourceRef.current = src;
+        src.onended = () => {
+          currentSourceRef.current = null;
+          step();
+        };
+        src.start(0);
+      } catch (err) {
+        console.warn('Audio playback error:', err);
+        currentSourceRef.current = null;
+        step();
+      }
+    };
+    return step();
   }, []);
 
   const enqueueAudio = useCallback((base64Mp3) => {

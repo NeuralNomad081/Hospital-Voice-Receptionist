@@ -78,7 +78,8 @@ async def run_bot(websocket: WebSocket, provider: str, call_id: str, stream_id: 
     agent = LangGraphProcessor(
         app_graph,
         {"configurable": {"thread_id": f"call-{call_pk}", "call_id": call_pk, "caller_e164": caller_e164}},
-        {"caller_role": role, "caller_name": caller_name, "call_id": call_pk, "chat_summary": ""},
+        # No chat_summary here: it is sent on every turn and would wipe the rolling summary.
+        {"caller_role": role, "caller_name": caller_name, "call_id": call_pk},
     )
     pipeline = Pipeline([
         transport.input(),

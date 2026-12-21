@@ -105,6 +105,9 @@ class GoogleCalendar:
             e for e in self._events(now, now + timedelta(days=days_ahead)) if "dateTime" in e.get("start", {})
         ]
 
+    def get_event(self, event_id: str) -> dict:
+        return self._execute(self._service.events().get(calendarId=self._calendar_id, eventId=event_id))
+
     def update_event(self, event_id: str, fields: dict) -> dict:
         req = self._service.events().patch(
             calendarId=self._calendar_id, eventId=event_id, body=fields, sendUpdates="all"

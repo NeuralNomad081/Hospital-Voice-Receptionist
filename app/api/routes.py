@@ -250,7 +250,6 @@ async def converse(
                 "caller_role": "owner",
                 "caller_name": None,
                 "call_id": None,
-                "chat_summary": "",
             }
             config = {"configurable": {"thread_id": isolated_thread_id, "call_id": None, "caller_e164": None}}
 

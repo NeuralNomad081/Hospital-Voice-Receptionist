@@ -29,7 +29,6 @@ google_router = APIRouter(prefix="/api/google")
 
 
 class SettingsBody(BaseModel):
-    timezone: str = "Asia/Kolkata"
     work_days: list[int] = Field(min_length=1)
     work_start: str
     work_end: str
@@ -53,7 +52,7 @@ class SettingsBody(BaseModel):
 
 def _settings_out(row) -> dict:
     return {
-        "timezone": row.timezone,
+        "timezone": settings.owner_timezone,  # set by OWNER_TIMEZONE, not editable here
         "work_days": [int(d) for d in row.work_days.split(",") if d],
         "work_start": row.work_start,
         "work_end": row.work_end,

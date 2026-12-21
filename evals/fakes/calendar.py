@@ -5,6 +5,7 @@ Implements what the app calls on `GoogleCalendar` (see app/services/calendar_ser
   list_busy(start, end)                      booking service: busy intervals
   create_event(summary, start, end, ...)     booking service: new event
   list_upcoming(days_ahead)                  owner tool: list
+  get_event(event_id)                        owner tool: read before moving
   update_event(event_id, fields)             owner tool: move or rename
   delete_event(event_id)                     owner tool: cancel
 
@@ -128,6 +129,12 @@ class FakeCalendar:
         until = now + timedelta(days=days_ahead)
         items = [e for e in self._events.values() if now <= event_start(e) < until]
         return [copy.deepcopy(e) for e in sorted(items, key=event_start)]
+
+    def get_event(self, event_id: str) -> dict[str, Any]:
+        self._guard("get_event")
+        if event_id not in self._events:
+            raise FakeCalendarError(f"404 event {event_id} not found")
+        return copy.deepcopy(self._events[event_id])
 
     def update_event(self, event_id: str, fields: dict[str, Any]) -> dict[str, Any]:
         self._guard("update_event")

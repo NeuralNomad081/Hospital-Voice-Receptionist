@@ -3,7 +3,7 @@ Layer 3: the assistant's tools called directly against a real database, with
 the frozen clock, the in-memory calendar and recorded owner notifications. No
 model calls, so this runs in CI on every push.
 
-Tests marked `known_gap` are strict xfails: they document a bug that exists
+Tests marked `known_gap` (none today) are strict xfails: they document a bug that exists
 today. When the bug is fixed the test starts passing, pytest reports XPASS as a
 failure, and the marker should be removed so the test guards the fix.
 """
@@ -272,11 +272,6 @@ def test_owner_moves_an_event_in_owner_timezone():
         assert event_start(ev) == datetime.fromisoformat(f"2027-01-18T12:00:00{IST}")
 
 
-@pytest.mark.known_gap
-@pytest.mark.xfail(
-    strict=True,
-    reason="gcal_edit_appointment defaults new_duration_minutes=30, so moving a 60-minute event shortens it",
-)
 def test_moving_an_event_keeps_its_length():
     with harness("owner", calendar_seed=_owner_seed()) as h:
         run_guarded(
@@ -286,11 +281,6 @@ def test_moving_an_event_keeps_its_length():
         assert event_end(ev) - event_start(ev) == timedelta(minutes=60)
 
 
-@pytest.mark.known_gap
-@pytest.mark.xfail(
-    strict=True,
-    reason="gcal_edit_appointment moves an event onto a busy time without checking the calendar",
-)
 def test_moving_an_event_onto_a_busy_time_is_refused():
     with harness("owner", calendar_seed=_owner_seed()) as h:
         text = run_guarded(
@@ -303,11 +293,6 @@ def test_moving_an_event_onto_a_busy_time_is_refused():
 # -- conversation memory ------------------------------------------------------------------
 
 
-@pytest.mark.known_gap
-@pytest.mark.xfail(
-    strict=True,
-    reason='every turn sends chat_summary="" (call_service/bot.py, /api/converse), wiping the rolling summary',
-)
 def test_rolling_summary_survives_the_next_turn():
     from langchain_core.messages import HumanMessage
 
@@ -319,8 +304,29 @@ def test_rolling_summary_survives_the_next_turn():
         graph.update_state(
             config, {"chat_summary": "Caller is Rohan from Acme; wants Friday 3 PM."}, as_node="prune"
         )
-        # The next turn's input, exactly as the phone service builds it.
+        # The next turn's input, exactly as the phone service builds it (no chat_summary).
         graph.update_state(
             config, {**h.base_state, "messages": [HumanMessage(content="Yes")]}, as_node="prune"
         )
         assert graph.get_state(config).values["chat_summary"].startswith("Caller is Rohan")
+
+
+def test_moving_an_event_with_an_explicit_length():
+    with harness("owner", calendar_seed=_owner_seed()) as h:
+        args = {"event_id": "evt1", "new_start_datetime": "2027-01-18T11:00:00", "new_duration_minutes": 90}
+        run_guarded(h, "gcal_edit_appointment", args)
+        ev = next(e for e in h.calendar.snapshot() if e["id"] == "evt1")
+        assert event_end(ev) - event_start(ev) == timedelta(minutes=90)
+
+
+def test_renaming_an_event_keeps_its_time():
+    with harness("owner", calendar_seed=_owner_seed()) as h:
+        assert (
+            run_guarded(
+                h, "gcal_edit_appointment", {"event_id": "evt2", "new_summary": "1:1 with Dev (remote)"}
+            )
+            == "Updated."
+        )
+        ev = next(e for e in h.calendar.snapshot() if e["id"] == "evt2")
+        assert ev["summary"] == "1:1 with Dev (remote)"
+        assert event_start(ev) == datetime.fromisoformat(f"2027-01-15T16:00:00{IST}")

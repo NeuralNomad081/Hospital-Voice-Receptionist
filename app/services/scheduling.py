@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from app.config import settings
+
 Interval = tuple[datetime, datetime]
 
 
@@ -29,10 +31,13 @@ class SchedulingPrefs:
     lead_min: int = 60
 
 
-def prefs_from_settings(row) -> SchedulingPrefs:
-    """Build prefs from an OwnerSettings row."""
+def prefs_from_settings(row, timezone: str | None = None) -> SchedulingPrefs:
+    """Build prefs from an OwnerSettings row. The timezone comes from OWNER_TIMEZONE, the same
+    one the prompt and spoken times use, so the stored column can't drift from them."""
+    if timezone is None:
+        timezone = settings.owner_timezone
     return SchedulingPrefs(
-        timezone=row.timezone,
+        timezone=timezone,
         work_days=frozenset(int(d) for d in row.work_days.split(",") if d.strip()),
         work_start=time.fromisoformat(row.work_start),
         work_end=time.fromisoformat(row.work_end),
