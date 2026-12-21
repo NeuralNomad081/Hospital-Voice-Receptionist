@@ -6,6 +6,7 @@ ROLE_TOOLS is the source of truth for permissions: chat_node binds only these to
 and guarded_tool_node refuses any other tool call, so a prompt-injected or
 hallucinated `book_event` from an unknown caller never executes.
 """
+
 import logging
 from datetime import UTC, datetime, timedelta
 
@@ -30,8 +31,10 @@ logger = logging.getLogger(__name__)
 CALENDAR_FALLBACK = "I can't reach the calendar right now. I'll take a message and make sure it's passed on."
 BAD_TIME = "I couldn't read that time. Pass it in ISO format like 2027-01-04T15:00:00."
 BAD_DURATION = "Meetings can be between 15 minutes and 4 hours."
-LIMIT_REACHED = ("There's already a request waiting for approval from this caller, so I can't add another. "
-                 "Offer to take a message instead.")
+LIMIT_REACHED = (
+    "There's already a request waiting for approval from this caller, so I can't add another. "
+    "Offer to take a message instead."
+)
 
 
 def _ctx(config: RunnableConfig) -> tuple[int | None, str | None]:
@@ -79,8 +82,14 @@ def find_free_slots(duration_minutes: int = 30, from_date: str = "", to_date: st
 
 
 @tool
-def book_event(start: str, duration_minutes: int, caller_name: str, purpose: str,
-               caller_email: str = "", config: RunnableConfig = None) -> str:
+def book_event(
+    start: str,
+    duration_minutes: int,
+    caller_name: str,
+    purpose: str,
+    caller_email: str = "",
+    config: RunnableConfig = None,
+) -> str:
     """Book a confirmed event directly. Only for approved contacts. `start` is ISO 8601."""
     call_id, _ = _ctx(config)
     try:
@@ -93,7 +102,9 @@ def book_event(start: str, duration_minutes: int, caller_name: str, purpose: str
             cal = get_owner_calendar(db)
         except CalendarUnavailable:
             return _calendar_down()
-        res = book_now(db, cal, call_id, when, duration_minutes, caller_name, purpose, caller_email or None, _now())
+        res = book_now(
+            db, cal, call_id, when, duration_minutes, caller_name, purpose, caller_email or None, _now()
+        )
         if res.reason == "booked":
             invite = " A calendar invite is on its way." if caller_email else ""
             return f"Confirmed for {speak_time(when)}.{invite}"
@@ -107,8 +118,14 @@ def book_event(start: str, duration_minutes: int, caller_name: str, purpose: str
 
 
 @tool
-def request_booking(start: str, duration_minutes: int, caller_name: str, purpose: str,
-                    caller_email: str = "", config: RunnableConfig = None) -> str:
+def request_booking(
+    start: str,
+    duration_minutes: int,
+    caller_name: str,
+    purpose: str,
+    caller_email: str = "",
+    config: RunnableConfig = None,
+) -> str:
     """Request a slot for a caller who is not an approved contact; the owner approves later."""
     call_id, caller_e164 = _ctx(config)
     try:
@@ -121,12 +138,22 @@ def request_booking(start: str, duration_minutes: int, caller_name: str, purpose
             cal = get_owner_calendar(db)
         except CalendarUnavailable:
             return _calendar_down()
-        res = create_pending(db, cal, call_id, when, duration_minutes, caller_name, caller_e164, purpose,
-                             caller_email or None, _now())
+        res = create_pending(
+            db,
+            cal,
+            call_id,
+            when,
+            duration_minutes,
+            caller_name,
+            caller_e164,
+            purpose,
+            caller_email or None,
+            _now(),
+        )
         if res.reason == "pending":
             notify_pending(res.pending_id)
             how = "by calendar invite" if caller_email else "once approved"
-            return (f"Requested {speak_time(when)}. It needs the owner to approve; they'll be confirmed {how}.")
+            return f"Requested {speak_time(when)}. It needs the owner to approve; they'll be confirmed {how}."
         if res.reason == "calendar_unavailable":
             return _calendar_down()
         if res.reason == "bad_duration":
@@ -139,8 +166,9 @@ def request_booking(start: str, duration_minutes: int, caller_name: str, purpose
 
 
 @tool
-def take_message(caller_name: str, message: str, callback_requested: bool = False,
-                 config: RunnableConfig = None) -> str:
+def take_message(
+    caller_name: str, message: str, callback_requested: bool = False, config: RunnableConfig = None
+) -> str:
     """Record a message for the owner."""
     call_id, _ = _ctx(config)
     db = SessionLocal()
@@ -161,6 +189,12 @@ _CALLER_TOOLS = [find_free_slots, take_message]
 ROLE_TOOLS: dict[str, list[BaseTool]] = {
     "unknown": [*_CALLER_TOOLS, request_booking],
     "known": [*_CALLER_TOOLS, book_event],
-    "owner": [*_CALLER_TOOLS, book_event, gcal_list_appointments, gcal_edit_appointment, gcal_cancel_appointment],
+    "owner": [
+        *_CALLER_TOOLS,
+        book_event,
+        gcal_list_appointments,
+        gcal_edit_appointment,
+        gcal_cancel_appointment,
+    ],
 }
 ALL_TOOLS: dict[str, BaseTool] = {t.name: t for tools in ROLE_TOOLS.values() for t in tools}

@@ -6,6 +6,7 @@ OAuth flow that connects the owner's own Google Calendar.
   sign_state / verify_state → CSRF-safe `state` bound to the owner's Clerk id, 10-min expiry
   exchange_code(db, code) → stores the encrypted refresh token on OwnerSettings
 """
+
 import base64
 import hashlib
 import hmac

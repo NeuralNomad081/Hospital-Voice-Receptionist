@@ -31,10 +31,12 @@ def client(db):
 
 
 def _press(client, data, chat=OWNER_CHAT, secret=SECRET):
-    update = {"callback_query": {"id": "cb1", "data": data,
-                                 "message": {"message_id": 5, "chat": {"id": int(chat)}}}}
-    return client.post("/api/telegram/webhook", json=update,
-                       headers={"X-Telegram-Bot-Api-Secret-Token": secret})
+    update = {
+        "callback_query": {"id": "cb1", "data": data, "message": {"message_id": 5, "chat": {"id": int(chat)}}}
+    }
+    return client.post(
+        "/api/telegram/webhook", json=update, headers={"X-Telegram-Bot-Api-Secret-Token": secret}
+    )
 
 
 def test_webhook_rejects_bad_secret(client):
@@ -49,9 +51,11 @@ def test_webhook_ignores_foreign_chat(client):
 
 
 def test_webhook_approve(client):
-    with patch.object(telegram_routes, "get_owner_calendar"), \
-         patch.object(telegram_routes, "approve_pending", return_value="approved") as ap, \
-         patch.object(telegram, "_post") as post:
+    with (
+        patch.object(telegram_routes, "get_owner_calendar"),
+        patch.object(telegram_routes, "approve_pending", return_value="approved") as ap,
+        patch.object(telegram, "_post") as post,
+    ):
         _press(client, "pb:7:approve")
     assert ap.call_args.args[2] == 7
     edits = [c for c in post.call_args_list if c.args[0] == "editMessageText"]
@@ -59,18 +63,25 @@ def test_webhook_approve(client):
 
 
 def test_webhook_double_press(client):
-    with patch.object(telegram_routes, "get_owner_calendar"), \
-         patch.object(telegram_routes, "approve_pending", return_value="already_decided"), \
-         patch.object(telegram, "_post") as post:
+    with (
+        patch.object(telegram_routes, "get_owner_calendar"),
+        patch.object(telegram_routes, "approve_pending", return_value="already_decided"),
+        patch.object(telegram, "_post") as post,
+    ):
         _press(client, "pb:7:approve")
     edits = [c for c in post.call_args_list if c.args[0] == "editMessageText"]
     assert "Already handled" in edits[0].args[1]["text"]
 
 
 def test_webhook_other_time_declines_and_shares_contact(client, db):
-    pb = PendingBooking(caller_name="Asha", caller_e164="+919876543210", caller_email="a@example.com",
-                        start_at=datetime(2027, 1, 4, 9, 30, tzinfo=UTC),
-                        end_at=datetime(2027, 1, 4, 10, tzinfo=UTC), purpose="Intro")
+    pb = PendingBooking(
+        caller_name="Asha",
+        caller_e164="+919876543210",
+        caller_email="a@example.com",
+        start_at=datetime(2027, 1, 4, 9, 30, tzinfo=UTC),
+        end_at=datetime(2027, 1, 4, 10, tzinfo=UTC),
+        purpose="Intro",
+    )
     db.add(pb)
     db.commit()
     with patch.object(telegram, "_post") as post:
@@ -82,9 +93,13 @@ def test_webhook_other_time_declines_and_shares_contact(client, db):
 
 
 def test_notify_pending_buttons(db):
-    pb = PendingBooking(caller_name="Asha", caller_e164="+919876543210",
-                        start_at=datetime(2027, 1, 4, 9, 30, tzinfo=UTC),
-                        end_at=datetime(2027, 1, 4, 10, tzinfo=UTC), purpose="Intro")
+    pb = PendingBooking(
+        caller_name="Asha",
+        caller_e164="+919876543210",
+        start_at=datetime(2027, 1, 4, 9, 30, tzinfo=UTC),
+        end_at=datetime(2027, 1, 4, 10, tzinfo=UTC),
+        purpose="Intro",
+    )
     db.add(pb)
     db.commit()
     with patch.object(telegram, "SessionLocal", return_value=db), patch.object(telegram, "_post") as post:

@@ -1,13 +1,15 @@
 """Alembic env. Resolves the DB URL from app settings instead of alembic.ini."""
+
 from logging.config import fileConfig
 
-from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from alembic import context
 from app.config import settings
-from app.db.database import Base
+
 # Import all models so metadata is populated.
 from app.db import models  # noqa: F401
+from app.db.database import Base
 
 config = context.config
 

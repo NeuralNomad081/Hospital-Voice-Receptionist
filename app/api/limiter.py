@@ -1,4 +1,5 @@
 """Shared rate-limit instance for FastAPI routes."""
+
 from fastapi import Request
 from slowapi import Limiter
 from slowapi.util import get_remote_address

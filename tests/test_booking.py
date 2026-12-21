@@ -22,8 +22,9 @@ def cal():
 
 
 def _pending(db, cal, start, call_id=None):
-    return booking.create_pending(db, cal, call_id, start, 30, "Asha", "+919876543210", "Intro call",
-                                  "asha@example.com", NOW)
+    return booking.create_pending(
+        db, cal, call_id, start, 30, "Asha", "+919876543210", "Intro call", "asha@example.com", NOW
+    )
 
 
 def test_offer_excludes_pending_hold(db, cal):

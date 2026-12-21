@@ -16,6 +16,7 @@ This is a defence-in-depth measure for an *outpatient POC*. Real HIPAA
 compliance also requires log-store BAA coverage, access controls, and a
 formal data-retention policy. See AUDIT.md §2.9.
 """
+
 from __future__ import annotations
 
 import hashlib

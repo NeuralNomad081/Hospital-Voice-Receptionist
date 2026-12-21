@@ -89,10 +89,7 @@ def _summarise_messages(messages: list, existing_summary: str) -> str:
             # Extract plain text (AIMessage.content can be list of parts)
             content = msg.content
             if isinstance(content, list):
-                text = " ".join(
-                    p.get("text", "") if isinstance(p, dict) else str(p)
-                    for p in content
-                ).strip()
+                text = " ".join(p.get("text", "") if isinstance(p, dict) else str(p) for p in content).strip()
             else:
                 text = str(content)
             transcript_parts.append(f"Receptionist: {text}")
@@ -108,8 +105,7 @@ def _summarise_messages(messages: list, existing_summary: str) -> str:
             response.content
             if isinstance(response.content, str)
             else " ".join(
-                p.get("text", "") if isinstance(p, dict) else str(p)
-                for p in response.content
+                p.get("text", "") if isinstance(p, dict) else str(p) for p in response.content
             ).strip()
         )
         logger.info("[prune_node] Generated summary (%d chars)", len(summary_text))
@@ -123,6 +119,7 @@ def _summarise_messages(messages: list, existing_summary: str) -> str:
 # ---------------------------------------------------------------------------
 # Prune node
 # ---------------------------------------------------------------------------
+
 
 def prune_messages_node(state: AgentState) -> dict[str, Any]:
     """
@@ -156,12 +153,12 @@ def prune_messages_node(state: AgentState) -> dict[str, Any]:
         return {}
 
     # ── Decide the split point ───────────────────────────────────────────────
-    # We want to keep approximately KEEP_LAST_N * 2 messages. 
+    # We want to keep approximately KEEP_LAST_N * 2 messages.
     keep_count = KEEP_LAST_N * 2
     split_index = max(0, len(non_system) - keep_count)
 
     # Gemini's API enforces strict alternating turns. If we split the history in the
-    # middle of a tool call sequence (e.g., leaving a ToolMessage without its preceding 
+    # middle of a tool call sequence (e.g., leaving a ToolMessage without its preceding
     # AIMessage with tool_calls, or starting the sequence with an AIMessage instead of Human),
     # Gemini throws a 400 Invalid Argument.
     # To fix this, we walk forward from the target split index until we hit a HumanMessage.
@@ -170,7 +167,7 @@ def prune_messages_node(state: AgentState) -> dict[str, Any]:
             break
         split_index += 1
 
-    to_evict = non_system[:split_index]          # oldest messages → summarise + remove
+    to_evict = non_system[:split_index]  # oldest messages → summarise + remove
 
     if not to_evict:
         logger.debug("[prune_node] Could not find a safe HumanMessage boundary to prune.")

@@ -8,6 +8,7 @@ Rules (all evaluated in the owner's timezone):
   - no overlap with any busy interval widened by `buffer_min` on both sides
   - a day that already has `max_per_day` busy intervals offers nothing
 """
+
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -89,7 +90,9 @@ def free_slots(
     return out
 
 
-def is_free(busy: list[Interval], prefs: SchedulingPrefs, start: datetime, duration_min: int, now: datetime) -> bool:
+def is_free(
+    busy: list[Interval], prefs: SchedulingPrefs, start: datetime, duration_min: int, now: datetime
+) -> bool:
     tz = ZoneInfo(prefs.timezone)
     local = start.astimezone(tz)
     day_start = datetime.combine(local.date(), time(0), tzinfo=tz)

@@ -3,6 +3,7 @@ cache.py
 Lazy Redis client. Connects on first use, not at import time.
 Returns None if Redis is unavailable; callers must handle a missing client.
 """
+
 import logging
 from functools import lru_cache
 

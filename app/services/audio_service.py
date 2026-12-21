@@ -10,8 +10,8 @@ whisper-large-v3-turbo is significantly more accurate, faster, and zero-cold-sta
 import io
 import logging
 
-import httpx
 import edge_tts
+import httpx
 
 from app.config import settings
 
@@ -19,19 +19,48 @@ logger = logging.getLogger(__name__)
 
 # Hallucination allowlist — short outputs that whisper emits on silent / noise.
 _HALLUCINATIONS: set[str] = {
-    "you", "you.", "you!", "you?",
-    "thank you", "thank you.", "thanks", "thanks.",
-    "thank you so much", "thank you so much.",
-    "bye", "bye.", "bye bye", "bye bye.",
-    ".", "..", "...",
-    " ", "\n", "",
-    "okay", "okay.", "ok", "ok.",
-    "hmm", "hmm.", "hm", "hm.",
-    "uh", "um", "uh-huh",
-    "subtitles by", "subtitles:", "caption",
-    "www.", "subscribe", "like and subscribe",
-    "music", "[music]", "[ music ]",
-    "(music)", "(silence)",
+    "you",
+    "you.",
+    "you!",
+    "you?",
+    "thank you",
+    "thank you.",
+    "thanks",
+    "thanks.",
+    "thank you so much",
+    "thank you so much.",
+    "bye",
+    "bye.",
+    "bye bye",
+    "bye bye.",
+    ".",
+    "..",
+    "...",
+    " ",
+    "\n",
+    "",
+    "okay",
+    "okay.",
+    "ok",
+    "ok.",
+    "hmm",
+    "hmm.",
+    "hm",
+    "hm.",
+    "uh",
+    "um",
+    "uh-huh",
+    "subtitles by",
+    "subtitles:",
+    "caption",
+    "www.",
+    "subscribe",
+    "like and subscribe",
+    "music",
+    "[music]",
+    "[ music ]",
+    "(music)",
+    "(silence)",
 }
 
 
@@ -71,7 +100,7 @@ async def transcribe(audio_bytes: bytes, content_type: str = "audio/webm") -> st
         "audio/x-wav": "audio.wav",
         "audio/mp4": "audio.m4a",
     }
-    filename = ext_map.get(content_type.split(";")[0].lower(), "audio.webm")
+    filename = ext_map.get(content_type.split(";", maxsplit=1)[0].lower(), "audio.webm")
 
     files = {"file": (filename, io.BytesIO(audio_bytes), content_type)}
     data = {
@@ -105,6 +134,7 @@ async def transcribe(audio_bytes: bytes, content_type: str = "audio/webm") -> st
 # ---------------------------------------------------------------------------
 # TTS
 # ---------------------------------------------------------------------------
+
 
 async def synthesise(text: str) -> bytes:
     """

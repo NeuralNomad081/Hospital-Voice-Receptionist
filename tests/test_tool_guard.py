@@ -7,19 +7,34 @@ from app.graph.nodes import guarded_tool_node
 from app.services.booking import BookingResult
 from app.tools.assistant_tools import ROLE_TOOLS
 
-CALL = {"name": "book_event", "id": "t1", "args": {
-    "start": "2027-01-04T15:00:00", "duration_minutes": 30, "caller_name": "Riya", "purpose": "Interview"}}
+CALL = {
+    "name": "book_event",
+    "id": "t1",
+    "args": {
+        "start": "2027-01-04T15:00:00",
+        "duration_minutes": 30,
+        "caller_name": "Riya",
+        "purpose": "Interview",
+    },
+}
 
 
 def _state(role):
-    return {"messages": [HumanMessage("book me"), AIMessage(content="", tool_calls=[CALL])],
-            "caller_role": role, "caller_name": None, "call_id": None, "chat_summary": ""}
+    return {
+        "messages": [HumanMessage("book me"), AIMessage(content="", tool_calls=[CALL])],
+        "caller_role": role,
+        "caller_name": None,
+        "call_id": None,
+        "chat_summary": "",
+    }
 
 
 def _run(role):
-    with patch("app.tools.assistant_tools.SessionLocal"), \
-         patch("app.tools.assistant_tools.get_owner_calendar"), \
-         patch("app.tools.assistant_tools.book_now", return_value=BookingResult(True, "booked")) as bn:
+    with (
+        patch("app.tools.assistant_tools.SessionLocal"),
+        patch("app.tools.assistant_tools.get_owner_calendar"),
+        patch("app.tools.assistant_tools.book_now", return_value=BookingResult(True, "booked")) as bn,
+    ):
         out = asyncio.run(guarded_tool_node(_state(role), {"configurable": {}}))
     return out["messages"], bn
 

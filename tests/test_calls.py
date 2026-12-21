@@ -28,8 +28,10 @@ def test_start_call_known_contact(db):
 def test_end_call_sets_summary_and_notifies(db):
     call, _, _ = calls.start_call(db, "CA3", None)
     msgs = [HumanMessage("Hi, I'm Asha, can we do a call Tuesday?"), AIMessage("Requested Tuesday 3 PM.")]
-    with patch.object(calls, "summarize_transcript", AsyncMock(return_value="Asha asked for Tuesday.")), \
-         patch.object(calls, "notify_call_summary") as notify:
+    with (
+        patch.object(calls, "summarize_transcript", AsyncMock(return_value="Asha asked for Tuesday.")),
+        patch.object(calls, "notify_call_summary") as notify,
+    ):
         out = asyncio.run(calls.end_call(db, call.id, msgs))
     assert out.summary == "Asha asked for Tuesday."
     assert out.ended_at is not None

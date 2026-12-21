@@ -2,6 +2,7 @@
 owner_routes.py
 Owner-only REST API for the web app: settings, contacts, call log, approvals, Google connect.
 """
+
 import logging
 from datetime import UTC, datetime, time
 
@@ -25,6 +26,7 @@ google_router = APIRouter(prefix="/api/google")
 
 
 # ---------------------------------------------------------------- settings
+
 
 class SettingsBody(BaseModel):
     timezone: str = "Asia/Kolkata"
@@ -78,6 +80,7 @@ def write_settings(body: SettingsBody, db=Depends(get_db)):
 
 # ---------------------------------------------------------------- contacts
 
+
 class ContactBody(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     phone: str
@@ -87,15 +90,27 @@ class ContactBody(BaseModel):
 
 
 def _contact_out(c: Contact) -> dict:
-    return {"id": c.id, "name": c.name, "phone_e164": c.phone_e164, "email": c.email,
-            "auto_book": c.auto_book, "notes": c.notes}
+    return {
+        "id": c.id,
+        "name": c.name,
+        "phone_e164": c.phone_e164,
+        "email": c.email,
+        "auto_book": c.auto_book,
+        "notes": c.notes,
+    }
 
 
 def _apply(c: Contact, body: ContactBody) -> None:
     phone = normalize_phone(body.phone)
     if phone is None:
         raise HTTPException(status_code=422, detail="That phone number isn't valid.")
-    c.name, c.phone_e164, c.email, c.auto_book, c.notes = body.name, phone, body.email or None, body.auto_book, body.notes
+    c.name, c.phone_e164, c.email, c.auto_book, c.notes = (
+        body.name,
+        phone,
+        body.email or None,
+        body.auto_book,
+        body.notes,
+    )
 
 
 def _commit_or_conflict(db) -> None:
@@ -144,20 +159,44 @@ def delete_contact(contact_id: int, db=Depends(get_db)):
 
 # ---------------------------------------------------------------- calls & approvals
 
+
 @router.get("/calls")
 def list_calls(limit: int = 50, db=Depends(get_db)):
     rows = db.query(Call).order_by(Call.started_at.desc()).limit(max(1, min(limit, 200)))
-    return [{"id": c.id, "from_e164": c.from_e164, "role": c.role, "started_at": c.started_at,
-             "ended_at": c.ended_at, "summary": c.summary, "outcome": c.outcome, "message": c.message,
-             "callback_requested": c.callback_requested} for c in rows]
+    return [
+        {
+            "id": c.id,
+            "from_e164": c.from_e164,
+            "role": c.role,
+            "started_at": c.started_at,
+            "ended_at": c.ended_at,
+            "summary": c.summary,
+            "outcome": c.outcome,
+            "message": c.message,
+            "callback_requested": c.callback_requested,
+        }
+        for c in rows
+    ]
 
 
 @router.get("/pending")
 def list_pending(db=Depends(get_db)):
-    rows = db.query(PendingBooking).filter(PendingBooking.status == "pending").order_by(PendingBooking.start_at)
-    return [{"id": p.id, "caller_name": p.caller_name, "caller_e164": p.caller_e164, "caller_email": p.caller_email,
-             "start_at": p.start_at, "end_at": p.end_at, "purpose": p.purpose, "created_at": p.created_at}
-            for p in rows]
+    rows = (
+        db.query(PendingBooking).filter(PendingBooking.status == "pending").order_by(PendingBooking.start_at)
+    )
+    return [
+        {
+            "id": p.id,
+            "caller_name": p.caller_name,
+            "caller_e164": p.caller_e164,
+            "caller_email": p.caller_email,
+            "start_at": p.start_at,
+            "end_at": p.end_at,
+            "purpose": p.purpose,
+            "created_at": p.created_at,
+        }
+        for p in rows
+    ]
 
 
 @router.post("/pending/{pending_id}/approve")
@@ -176,6 +215,7 @@ def decline(pending_id: int, db=Depends(get_db)):
 
 # ---------------------------------------------------------------- Google connect
 
+
 @google_router.get("/connect")
 def google_connect(user: UserContext = Depends(require_owner)):
     return {"url": build_auth_url(sign_state(user.user_id))}
@@ -185,6 +225,8 @@ def google_connect(user: UserContext = Depends(require_owner)):
 def google_callback(code: str, state: str, db=Depends(get_db)):
     user_id = verify_state(state)
     if not user_id or user_id != settings.owner_clerk_user_id:
-        raise HTTPException(status_code=400, detail="Invalid or expired sign-in link. Start again from Settings.")
+        raise HTTPException(
+            status_code=400, detail="Invalid or expired sign-in link. Start again from Settings."
+        )
     exchange_code(db, code)
     return RedirectResponse(f"{settings.frontend_base_url}/settings?google=connected", status_code=302)

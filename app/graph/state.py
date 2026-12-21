@@ -2,6 +2,7 @@
 state.py
 LangGraph state schema.
 """
+
 from typing import Annotated, Literal
 
 from langchain_core.messages import BaseMessage

@@ -19,7 +19,7 @@ import base64
 import json
 import logging
 import re
-from typing import AsyncIterator
+from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -41,9 +41,13 @@ router = APIRouter(prefix="/api")
 
 MIN_AUDIO_BYTES = 512
 ALLOWED_AUDIO_TYPES = {
-    "audio/webm", "audio/webm;codecs=opus",
-    "audio/ogg", "audio/ogg;codecs=opus",
-    "audio/wav", "audio/wave", "audio/x-wav",
+    "audio/webm",
+    "audio/webm;codecs=opus",
+    "audio/ogg",
+    "audio/ogg;codecs=opus",
+    "audio/wav",
+    "audio/wave",
+    "audio/x-wav",
     "audio/mp4",
     "application/octet-stream",
 }
@@ -53,6 +57,7 @@ SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{8,128}$")
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _strip_markdown_for_tts(text: str) -> str:
     text = re.sub(r"^#{1,6}\s+", "", text, flags=re.MULTILINE)
@@ -99,7 +104,7 @@ def _validate(audio_bytes: bytes, content_type: str, session_id: str) -> str | N
         return "Audio recording is too short. Please hold the button and speak clearly, then release."
     if len(audio_bytes) > settings.max_audio_bytes:
         return f"Audio file exceeds the {settings.max_audio_bytes // (1024 * 1024)} MB limit."
-    base_type = content_type.split(";")[0].strip().lower() if content_type else ""
+    base_type = content_type.split(";", maxsplit=1)[0].strip().lower() if content_type else ""
     if base_type and base_type not in ALLOWED_AUDIO_TYPES and content_type.lower() not in ALLOWED_AUDIO_TYPES:
         return f"Unsupported audio format '{content_type}'."
     if not SESSION_ID_RE.match(session_id):
@@ -113,8 +118,8 @@ async def _maybe_aget_state(thread_id: str):
     if hasattr(app_graph, "aget_state"):
         try:
             return await app_graph.aget_state(config)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("aget_state failed, falling back to get_state: %s", exc)
     return await asyncio.to_thread(app_graph.get_state, config)
 
 
@@ -127,6 +132,7 @@ async def _ainvoke_graph(initial_state: dict, config: dict):
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
+
 
 @router.get("/history")
 @limiter.limit("60/minute")
@@ -158,10 +164,7 @@ async def get_history(
 @router.get("/greet")
 @limiter.limit("10/minute")
 async def get_greeting(request: Request, user: UserContext = Depends(require_owner)):
-    text = (
-        "Hi! I'm your assistant. Ask me what's on your calendar, "
-        "or to book, move or cancel something."
-    )
+    text = "Hi! I'm your assistant. Ask me what's on your calendar, or to book, move or cancel something."
     cache_key = "greeting_audio_v2"
     redis_client = get_redis_client()
 
@@ -218,7 +221,7 @@ async def converse(
                     transcribe(audio_bytes, content_type=content_type),
                     timeout=20.0,
                 )
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 yield _sse("error", {"message": "Transcription took too long. Please try again."})
                 return
             except Exception as exc:
@@ -227,9 +230,12 @@ async def converse(
                 return
 
             if not transcript or not transcript.strip():
-                yield _sse("error", {
-                    "message": "Could not understand the audio. Please speak clearly and try again.",
-                })
+                yield _sse(
+                    "error",
+                    {
+                        "message": "Could not understand the audio. Please speak clearly and try again.",
+                    },
+                )
                 return
 
             if len(transcript) > 2000:
@@ -253,7 +259,7 @@ async def converse(
                     _ainvoke_graph(initial_state, config),
                     timeout=settings.llm_turn_timeout_seconds,
                 )
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 logger.error("LLM turn exceeded %ds", settings.llm_turn_timeout_seconds)
                 yield _sse("error", {"message": "The assistant is taking too long. Please try again."})
                 return

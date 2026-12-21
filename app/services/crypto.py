@@ -1,4 +1,5 @@
 """Fernet encryption for secrets stored in the database (the owner's Google refresh token)."""
+
 from cryptography.fernet import Fernet
 
 from app.config import settings

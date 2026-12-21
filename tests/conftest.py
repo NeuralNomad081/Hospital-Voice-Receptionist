@@ -1,4 +1,5 @@
 """Shared test fixtures. Tests run on in-memory SQLite and need no API keys."""
+
 import os
 
 os.environ.setdefault("GOOGLE_API_KEY", "test-dummy-key")
@@ -15,9 +16,7 @@ from app.db.database import Base  # noqa: E402
 
 @pytest.fixture
 def db():
-    engine = create_engine(
-        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-    )
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
     session = sessionmaker(bind=engine, autoflush=False)()
     try:

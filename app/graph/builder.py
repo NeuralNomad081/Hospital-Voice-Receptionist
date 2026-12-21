@@ -17,10 +17,10 @@ The graph is compiled lazily on first `app_graph` access so the
 checkpointer can be wired up before the first request, but the module
 can still be imported without a live database (tests, scripts).
 """
+
 from __future__ import annotations
 
 import logging
-from typing import Optional
 
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
@@ -69,7 +69,7 @@ async def setup_checkpointer() -> None:
 
     if settings.env.lower() == "production" or settings.db_url.startswith("postgres"):
         try:
-            from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+            from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver  # noqa: PLC0415 (prod-only dependency)
         except ImportError as exc:
             logger.error("langgraph-checkpoint-postgres is required for prod: %s", exc)
             raise

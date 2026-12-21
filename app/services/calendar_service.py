@@ -9,6 +9,7 @@ Google Calendar access as the owner (OAuth refresh token), behind a small port.
 
 Busy lookups are not cached: bookings re-validate against fresh calendar data.
 """
+
 import logging
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
@@ -100,7 +101,9 @@ class GoogleCalendar:
 
     def list_upcoming(self, days_ahead: int = 7) -> list[dict]:
         now = datetime.now(UTC)
-        return [e for e in self._events(now, now + timedelta(days=days_ahead)) if "dateTime" in e.get("start", {})]
+        return [
+            e for e in self._events(now, now + timedelta(days=days_ahead)) if "dateTime" in e.get("start", {})
+        ]
 
     def update_event(self, event_id: str, fields: dict) -> dict:
         req = self._service.events().patch(

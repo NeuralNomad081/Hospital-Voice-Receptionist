@@ -13,28 +13,28 @@ import logging
 import warnings
 from contextlib import asynccontextmanager
 
-# Suppress benign multiprocessing resource_tracker warnings on shutdown
-warnings.filterwarnings("ignore", category=UserWarning, module="multiprocessing.resource_tracker")
-
-
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from langchain_core.globals import set_llm_cache
 from langchain_community.cache import RedisCache
+from langchain_core.globals import set_llm_cache
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
-from app.config import settings, get_allowed_origins, _validate_for_production
 from app.api.limiter import limiter
-from app.api.owner_routes import google_router, router as owner_router
+from app.api.owner_routes import google_router
+from app.api.owner_routes import router as owner_router
 from app.api.routes import router
 from app.api.telegram_routes import router as telegram_router
+from app.cache import get_redis_client
+from app.config import _validate_for_production, get_allowed_origins, settings
 from app.db.database import Base, engine
 from app.graph.builder import setup_checkpointer, teardown_checkpointer
-from app.cache import get_redis_client
 from app.logging_filters import install_pii_filter
+
+# Suppress benign multiprocessing resource_tracker warnings on shutdown
+warnings.filterwarnings("ignore", category=UserWarning, module="multiprocessing.resource_tracker")
 
 logging.basicConfig(
     level=logging.INFO,
@@ -112,6 +112,7 @@ app.add_middleware(
     max_age=600,
 )
 
+
 # Body-size pre-check — reject oversized uploads before reading them.
 @app.middleware("http")
 async def cap_content_length(request: Request, call_next):
@@ -120,7 +121,7 @@ async def cap_content_length(request: Request, call_next):
         if cl and cl.isdigit() and int(cl) > settings.max_audio_bytes:
             return JSONResponse(
                 status_code=413,
-                content={"detail": f"Payload exceeds {settings.max_audio_bytes // (1024*1024)} MB limit."},
+                content={"detail": f"Payload exceeds {settings.max_audio_bytes // (1024 * 1024)} MB limit."},
             )
     return await call_next(request)
 

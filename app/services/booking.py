@@ -9,6 +9,7 @@ Concurrency: bookings take a Postgres advisory transaction lock around
 check-then-write, and approvals claim the row atomically (pending → approving)
 so two presses can't both create an event.
 """
+
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal
@@ -55,8 +56,11 @@ def _duration_ok(duration_min: int) -> bool:
 
 def _open_requests(db, now: datetime, call_id: int | None, caller_e164: str | None) -> tuple[int, int]:
     cutoff = _expiry_cutoff(now)
-    live = [p for p in db.query(PendingBooking).filter(PendingBooking.status.in_(("pending", "approving")))
-            if _aware(p.created_at) >= cutoff]
+    live = [
+        p
+        for p in db.query(PendingBooking).filter(PendingBooking.status.in_(("pending", "approving")))
+        if _aware(p.created_at) >= cutoff
+    ]
     per_call = sum(1 for p in live if call_id is not None and p.call_id == call_id)
     per_number = sum(1 for p in live if caller_e164 and p.caller_e164 == caller_e164)
     return per_call, per_number
@@ -68,8 +72,11 @@ def _expiry_cutoff(now: datetime) -> datetime:
 
 def expire_stale_pending(db, now: datetime) -> int:
     cutoff = _expiry_cutoff(now)
-    stale = [p for p in db.query(PendingBooking).filter(PendingBooking.status == "pending")
-             if _aware(p.created_at) < cutoff]
+    stale = [
+        p
+        for p in db.query(PendingBooking).filter(PendingBooking.status == "pending")
+        if _aware(p.created_at) < cutoff
+    ]
     for p in stale:
         p.status = "expired"
         p.decided_at = now
@@ -127,8 +134,15 @@ def _check_free(db, cal, start: datetime, duration_min: int, now: datetime, excl
 
 
 def book_now(
-    db, cal: CalendarPort, call_id: int | None, start: datetime, duration_min: int,
-    caller_name: str, purpose: str, caller_email: str | None, now: datetime,
+    db,
+    cal: CalendarPort,
+    call_id: int | None,
+    start: datetime,
+    duration_min: int,
+    caller_name: str,
+    purpose: str,
+    caller_email: str | None,
+    now: datetime,
 ) -> BookingResult:
     if not _duration_ok(duration_min):
         return BookingResult(False, "bad_duration")
@@ -138,9 +152,11 @@ def book_now(
         if not _check_free(db, cal, start, duration_min, now):
             return BookingResult(False, "not_free")
         event = cal.create_event(
-            f"{purpose} — {caller_name}", start.astimezone(UTC),
+            f"{purpose} — {caller_name}",
+            start.astimezone(UTC),
             (start + timedelta(minutes=duration_min)).astimezone(UTC),
-            "Booked by your assistant during a phone call.", caller_email or None,
+            "Booked by your assistant during a phone call.",
+            caller_email or None,
         )
     except CalendarUnavailable:
         db.rollback()
@@ -151,8 +167,16 @@ def book_now(
 
 
 def create_pending(
-    db, cal: CalendarPort, call_id: int | None, start: datetime, duration_min: int, caller_name: str,
-    caller_e164: str | None, purpose: str, caller_email: str | None, now: datetime,
+    db,
+    cal: CalendarPort,
+    call_id: int | None,
+    start: datetime,
+    duration_min: int,
+    caller_name: str,
+    caller_e164: str | None,
+    purpose: str,
+    caller_email: str | None,
+    now: datetime,
 ) -> BookingResult:
     if not _duration_ok(duration_min):
         return BookingResult(False, "bad_duration")
@@ -170,9 +194,14 @@ def create_pending(
         db.rollback()
         return BookingResult(False, "calendar_unavailable")
     pb = PendingBooking(
-        call_id=call_id, caller_name=caller_name, caller_e164=caller_e164, caller_email=caller_email or None,
-        start_at=start.astimezone(UTC), end_at=(start + timedelta(minutes=duration_min)).astimezone(UTC),
-        purpose=purpose, created_at=now.astimezone(UTC),
+        call_id=call_id,
+        caller_name=caller_name,
+        caller_e164=caller_e164,
+        caller_email=caller_email or None,
+        start_at=start.astimezone(UTC),
+        end_at=(start + timedelta(minutes=duration_min)).astimezone(UTC),
+        purpose=purpose,
+        created_at=now.astimezone(UTC),
     )
     db.add(pb)
     _set_outcome(db, call_id, "pending")
@@ -182,9 +211,11 @@ def create_pending(
 
 def _claim(db, pending_id: int, from_status: str, to_status: str) -> bool:
     """Atomically move a row between statuses; False if someone else got there first."""
-    n = (db.query(PendingBooking)
-         .filter(PendingBooking.id == pending_id, PendingBooking.status == from_status)
-         .update({"status": to_status}, synchronize_session=False))
+    n = (
+        db.query(PendingBooking)
+        .filter(PendingBooking.id == pending_id, PendingBooking.status == from_status)
+        .update({"status": to_status}, synchronize_session=False)
+    )
     db.commit()
     return n == 1
 
@@ -214,8 +245,11 @@ def approve_pending(db, cal: CalendarPort, pending_id: int, now: datetime) -> Ap
             _claim(db, pending_id, "approving", "pending")
             return "slot_taken"
         event = cal.create_event(
-            f"{pb.purpose} — {pb.caller_name}", start, end,
-            f"Requested by {pb.caller_name} on a call; approved by you.", pb.caller_email,
+            f"{pb.purpose} — {pb.caller_name}",
+            start,
+            end,
+            f"Requested by {pb.caller_name} on a call; approved by you.",
+            pb.caller_email,
         )
     except Exception as exc:
         db.rollback()

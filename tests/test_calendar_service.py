@@ -23,11 +23,20 @@ END = datetime(2027, 1, 5, tzinfo=UTC)
 
 def test_list_busy_filters():
     items = [
-        {"start": {"dateTime": "2027-01-04T10:00:00+05:30"}, "end": {"dateTime": "2027-01-04T11:00:00+05:30"}},
-        {"start": {"dateTime": "2027-01-04T12:00:00+05:30"}, "end": {"dateTime": "2027-01-04T13:00:00+05:30"},
-         "transparency": "transparent"},
-        {"start": {"dateTime": "2027-01-04T14:00:00+05:30"}, "end": {"dateTime": "2027-01-04T15:00:00+05:30"},
-         "attendees": [{"self": True, "responseStatus": "declined"}]},
+        {
+            "start": {"dateTime": "2027-01-04T10:00:00+05:30"},
+            "end": {"dateTime": "2027-01-04T11:00:00+05:30"},
+        },
+        {
+            "start": {"dateTime": "2027-01-04T12:00:00+05:30"},
+            "end": {"dateTime": "2027-01-04T13:00:00+05:30"},
+            "transparency": "transparent",
+        },
+        {
+            "start": {"dateTime": "2027-01-04T14:00:00+05:30"},
+            "end": {"dateTime": "2027-01-04T15:00:00+05:30"},
+            "attendees": [{"self": True, "responseStatus": "declined"}],
+        },
         {"start": {"date": "2027-01-04"}, "end": {"date": "2027-01-05"}},
     ]
     busy = GoogleCalendar(_service_returning(items)).list_busy(START, END)

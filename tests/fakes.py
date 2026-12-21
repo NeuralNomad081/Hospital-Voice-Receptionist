@@ -1,4 +1,5 @@
 """Test doubles."""
+
 from datetime import datetime
 
 from app.services.calendar_service import CalendarUnavailable
@@ -21,7 +22,14 @@ class FakeCalendar:
     def create_event(self, summary, start, end, description, attendee_email):
         if self.unavailable:
             raise CalendarUnavailable("fake")
-        ev = {"id": f"ev{len(self.events) + 1}", "htmlLink": "https://cal/x", "summary": summary,
-              "start": start, "end": end, "description": description, "attendee": attendee_email}
+        ev = {
+            "id": f"ev{len(self.events) + 1}",
+            "htmlLink": "https://cal/x",
+            "summary": summary,
+            "start": start,
+            "end": end,
+            "description": description,
+            "attendee": attendee_email,
+        }
         self.events.append(ev)
         return ev

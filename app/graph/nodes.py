@@ -5,6 +5,7 @@ LangGraph nodes for the personal assistant.
   chat_node          : Gemini with the tools allowed for this caller's role
   guarded_tool_node  : runs tool calls, refusing any tool the caller's role doesn't allow
 """
+
 import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -57,21 +58,31 @@ def build_system_prompt(role: str, caller_name: str | None, now: datetime) -> st
             "will be confirmed by calendar invite if they gave an email."
         )
     elif role == "known":
-        lines.append(f"This caller is an approved contact of {name}. You may confirm bookings directly with book_event.")
+        lines.append(
+            f"This caller is an approved contact of {name}. You may confirm bookings directly with book_event."
+        )
     else:
-        lines.append(f"You are speaking with {name}. Help manage their calendar; confirm before cancelling anything.")
+        lines.append(
+            f"You are speaking with {name}. Help manage their calendar; confirm before cancelling anything."
+        )
     if caller_name:
         lines.append(f"The caller is saved as: {caller_name}.")
-    lines.append(f"Current date and time: {local.strftime('%A, %d %B %Y, %I:%M %p')} ({settings.owner_timezone}).")
+    lines.append(
+        f"Current date and time: {local.strftime('%A, %d %B %Y, %I:%M %p')} ({settings.owner_timezone})."
+    )
     return "\n".join(lines)
 
 
 def chat_node(state: AgentState) -> dict:
     role = state.get("caller_role") or "unknown"
-    prompt = build_system_prompt(role, state.get("caller_name"), datetime.now(ZoneInfo(settings.owner_timezone)))
+    prompt = build_system_prompt(
+        role, state.get("caller_name"), datetime.now(ZoneInfo(settings.owner_timezone))
+    )
     if state.get("chat_summary"):
         prompt += f"\n\nEarlier in this conversation (summary):\n{state['chat_summary']}"
-    messages = [SystemMessage(content=prompt)] + [m for m in state["messages"] if not isinstance(m, SystemMessage)]
+    messages = [SystemMessage(content=prompt)] + [
+        m for m in state["messages"] if not isinstance(m, SystemMessage)
+    ]
     response: AIMessage = _llm_by_role[role].invoke(messages)
     logger.info("chat_node: role=%s tool_calls=%s", role, bool(response.tool_calls))
     return {"messages": [response]}
@@ -91,7 +102,10 @@ async def guarded_tool_node(state: AgentState, config: RunnableConfig) -> dict:
             result = await ALL_TOOLS[call["name"]].ainvoke({**call, "type": "tool_call"}, config)
         except Exception as exc:
             logger.error("Tool %s failed: %s", call["name"], type(exc).__name__)
-            result = ToolMessage(content="That didn't work. Try again or take a message.",
-                                 tool_call_id=call["id"], name=call["name"])
+            result = ToolMessage(
+                content="That didn't work. Try again or take a message.",
+                tool_call_id=call["id"],
+                name=call["name"],
+            )
         out.append(result)
     return {"messages": out}

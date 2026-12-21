@@ -5,22 +5,20 @@ Unit tests for the sliding-window message pruner (app/graph/memory.py).
 These tests mock the LLM summariser so they run without any API keys.
 """
 
-import uuid
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
-import pytest
 from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage
 
 from app.graph.memory import (
-    KEEP_LAST_N,
     _PRUNE_THRESHOLD,
+    KEEP_LAST_N,
     prune_messages_node,
 )
-
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _make_exchange(index: int) -> list:
     """Return a (HumanMessage, AIMessage) pair with stable IDs."""
@@ -42,6 +40,7 @@ def _build_state(n_exchanges: int, summary: str = "") -> dict:
 # Tests: no pruning (below threshold)
 # ---------------------------------------------------------------------------
 
+
 class TestNoPruning:
     def test_returns_empty_dict_when_below_threshold(self):
         """Pruning should be a no-op when message count is at or below the threshold."""
@@ -53,9 +52,7 @@ class TestNoPruning:
 
         result = prune_messages_node(state)
 
-        assert result == {}, (
-            f"Expected empty dict (no pruning) for {n_messages} messages, got {result}"
-        )
+        assert result == {}, f"Expected empty dict (no pruning) for {n_messages} messages, got {result}"
 
     def test_returns_empty_dict_for_empty_history(self):
         state = {"messages": [], "chat_summary": ""}
@@ -70,8 +67,8 @@ class TestNoPruning:
 # Tests: pruning fires (above threshold)
 # ---------------------------------------------------------------------------
 
-class TestPruningFires:
 
+class TestPruningFires:
     @patch("app.graph.memory._summarise_messages", return_value="Mock summary text.")
     def test_removes_old_messages(self, mock_summarise):
         """When over threshold, prune_messages_node should return RemoveMessage ops."""
@@ -102,9 +99,7 @@ class TestPruningFires:
         keep_count = KEEP_LAST_N * 2
         messages_to_keep = all_messages[-keep_count:]
         for msg in messages_to_keep:
-            assert msg.id not in removed_ids, (
-                f"Message {msg.id} should be kept but was marked for removal"
-            )
+            assert msg.id not in removed_ids, f"Message {msg.id} should be kept but was marked for removal"
 
     @patch("app.graph.memory._summarise_messages", return_value="My summary.")
     def test_updates_chat_summary(self, mock_summarise):
@@ -131,9 +126,7 @@ class TestPruningFires:
         call_args = mock_summarise.call_args
         assert call_args is not None
         _, passed_summary = call_args[0]
-        assert passed_summary == existing, (
-            "Existing summary must be forwarded to _summarise_messages"
-        )
+        assert passed_summary == existing, "Existing summary must be forwarded to _summarise_messages"
 
     @patch("app.graph.memory._summarise_messages", return_value="Summary.")
     def test_messages_without_id_are_skipped_gracefully(self, mock_summarise):

@@ -5,6 +5,7 @@ Webhook for the owner's Telegram bot: Approve / Decline / Other time buttons.
 Security: requests must carry the secret set with setWebhook, and only the
 owner's chat id is acted on.
 """
+
 import hmac
 import logging
 from datetime import UTC, datetime
@@ -70,7 +71,12 @@ def webhook(
         logger.warning("Ignoring Telegram update from a non-owner chat.")
         return {"ok": True}
     parts = (cq.get("data") or "").split(":")
-    if len(parts) != 3 or parts[0] != "pb" or not parts[1].isdigit() or parts[2] not in {"approve", "decline", "other"}:
+    if (
+        len(parts) != 3
+        or parts[0] != "pb"
+        or not parts[1].isdigit()
+        or parts[2] not in {"approve", "decline", "other"}
+    ):
         telegram.answer_callback(cq.get("id", ""), "Unknown action")
         return {"ok": True}
     text = _handle(db, parts[2], int(parts[1]))

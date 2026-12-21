@@ -16,13 +16,14 @@ Hardening notes
 - JWKS client is cached for the process lifetime to avoid refetching JWKS
   on every request (PyJWKClient caches keys internally).
 """
+
 import base64
 import logging
 from functools import lru_cache
 
-from fastapi import Depends, HTTPException, Security
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import jwt
+from fastapi import Depends, HTTPException, Security
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWKClient
 from pydantic import BaseModel
 
@@ -52,7 +53,7 @@ def _clerk_host() -> str:
         return host
     except Exception as exc:
         logger.error("Failed to decode Clerk publishable key: %s", exc)
-        raise HTTPException(status_code=500, detail="Invalid Clerk config")
+        raise HTTPException(status_code=500, detail="Invalid Clerk config") from exc
 
 
 @lru_cache(maxsize=1)
@@ -98,25 +99,25 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Security(securi
             leeway=10,  # tolerate small clock skew
         )
     except jwt.ExpiredSignatureError:
-        raise HTTPException(status_code=401, detail="Token expired")
+        raise HTTPException(status_code=401, detail="Token expired") from None
     except jwt.InvalidIssuerError:
         logger.warning("JWT issuer mismatch")
-        raise HTTPException(status_code=401, detail="Invalid token issuer")
+        raise HTTPException(status_code=401, detail="Invalid token issuer") from None
     except jwt.InvalidAudienceError:
         logger.warning("JWT audience mismatch")
-        raise HTTPException(status_code=401, detail="Invalid token audience")
+        raise HTTPException(status_code=401, detail="Invalid token audience") from None
     except jwt.MissingRequiredClaimError as exc:
         logger.warning("JWT missing required claim: %s", exc)
-        raise HTTPException(status_code=401, detail="Invalid token")
+        raise HTTPException(status_code=401, detail="Invalid token") from exc
     except jwt.DecodeError as exc:
         logger.warning("JWT decode error: %s", exc)
-        raise HTTPException(status_code=401, detail="Invalid token")
+        raise HTTPException(status_code=401, detail="Invalid token") from exc
     except jwt.PyJWKClientError as exc:
         logger.error("JWK Client Error: %s", exc)
-        raise HTTPException(status_code=401, detail="Invalid token signing key")
+        raise HTTPException(status_code=401, detail="Invalid token signing key") from exc
     except Exception as exc:
         logger.exception("Unexpected auth error: %s", exc)
-        raise HTTPException(status_code=401, detail="Could not validate credentials")
+        raise HTTPException(status_code=401, detail="Could not validate credentials") from exc
 
     sub = data.get("sub")
     if not sub or not isinstance(sub, str):

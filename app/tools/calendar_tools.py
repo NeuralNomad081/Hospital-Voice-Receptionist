@@ -3,6 +3,7 @@ calendar_tools.py
 Owner-only LangChain tools over the owner's Google Calendar: list, edit, cancel.
 (Booking for callers lives in assistant_tools.py and goes through the booking service.)
 """
+
 import logging
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo

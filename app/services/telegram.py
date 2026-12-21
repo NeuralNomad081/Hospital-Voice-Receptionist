@@ -5,6 +5,7 @@ Owner notifications and approval prompts over a Telegram bot.
 Delivery is best-effort: failures are logged and never raised, so a Telegram
 outage can't break a live call.
 """
+
 import logging
 from zoneinfo import ZoneInfo
 
@@ -72,11 +73,16 @@ def notify_pending(pending_id: int) -> None:
         pb = db.get(PendingBooking, pending_id)
         if pb is None:
             return
-        send_message(describe_pending(pb), [[
-            ("Approve", f"pb:{pb.id}:approve"),
-            ("Decline", f"pb:{pb.id}:decline"),
-            ("Other time", f"pb:{pb.id}:other"),
-        ]])
+        send_message(
+            describe_pending(pb),
+            [
+                [
+                    ("Approve", f"pb:{pb.id}:approve"),
+                    ("Decline", f"pb:{pb.id}:decline"),
+                    ("Other time", f"pb:{pb.id}:other"),
+                ]
+            ],
+        )
     finally:
         db.close()
 
@@ -87,8 +93,11 @@ def notify_call_summary(call_id: int) -> None:
         call = db.get(Call, call_id)
         if call is None:
             return
-        lines = [f"☎️ Call from {call.from_e164 or 'withheld number'} ({call.role})",
-                 f"Outcome: {call.outcome}", call.summary or "No summary."]
+        lines = [
+            f"☎️ Call from {call.from_e164 or 'withheld number'} ({call.role})",
+            f"Outcome: {call.outcome}",
+            call.summary or "No summary.",
+        ]
         if call.message:
             lines.append(f"Message: {call.message}")
         if call.callback_requested:

@@ -20,8 +20,10 @@ def no_io():
 
 
 def test_request_booking_notifies():
-    with patch.object(at, "create_pending", return_value=BookingResult(True, "pending", pending_id=42)), \
-         patch.object(at, "notify_pending") as notify:
+    with (
+        patch.object(at, "create_pending", return_value=BookingResult(True, "pending", pending_id=42)),
+        patch.object(at, "notify_pending") as notify,
+    ):
         out = at.request_booking.invoke(ARGS, config=CFG)
     notify.assert_called_once_with(42)
     assert "approve" in out.lower()
@@ -36,8 +38,10 @@ def test_naive_iso_is_owner_tz():
 
 
 def test_calendar_down_fallback():
-    with patch.object(at, "book_now", return_value=BookingResult(False, "calendar_unavailable")), \
-         patch.object(at, "notify_calendar_down") as down:
+    with (
+        patch.object(at, "book_now", return_value=BookingResult(False, "calendar_unavailable")),
+        patch.object(at, "notify_calendar_down") as down,
+    ):
         out = at.book_event.invoke(ARGS, config=CFG)
     assert out == at.CALENDAR_FALLBACK
     down.assert_called_once()
@@ -45,8 +49,10 @@ def test_calendar_down_fallback():
 
 def test_not_free_offers_alternatives():
     alt = datetime(2027, 1, 4, 16, 0, tzinfo=ZoneInfo("Asia/Kolkata"))
-    with patch.object(at, "book_now", return_value=BookingResult(False, "not_free")), \
-         patch.object(at, "offer_slots", return_value=[(alt, alt)]):
+    with (
+        patch.object(at, "book_now", return_value=BookingResult(False, "not_free")),
+        patch.object(at, "offer_slots", return_value=[(alt, alt)]),
+    ):
         out = at.book_event.invoke(ARGS, config=CFG)
     assert "isn't free" in out
     assert "04:00 PM" in out

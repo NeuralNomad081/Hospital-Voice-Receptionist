@@ -7,6 +7,7 @@ Personal-assistant data model (single owner).
   calls            : one row per phone call the assistant answered
   pending_bookings : slots unknown callers asked for, awaiting owner approval
 """
+
 from datetime import UTC, datetime
 
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text
@@ -72,7 +73,9 @@ class PendingBooking(Base):
     start_at = Column(DateTime(timezone=True), nullable=False)
     end_at = Column(DateTime(timezone=True), nullable=False)
     purpose = Column(Text, nullable=False)
-    status = Column(String, nullable=False, default="pending", index=True)  # pending | approving | approved | declined | expired
+    status = Column(
+        String, nullable=False, default="pending", index=True
+    )  # pending | approving | approved | declined | expired
     event_id = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
     decided_at = Column(DateTime(timezone=True), nullable=True)

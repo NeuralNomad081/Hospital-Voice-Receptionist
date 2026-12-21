@@ -2,6 +2,7 @@
 calls.py
 Lifecycle of a phone call the assistant answers: start (classify caller), end (summarise, notify).
 """
+
 import asyncio
 import logging
 from datetime import UTC, datetime
@@ -33,8 +34,12 @@ def start_call(db, provider_call_id: str, from_raw: str | None) -> tuple[Call, C
     role, contact = classify_caller(db, from_raw)
     call = db.query(Call).filter(Call.provider_call_id == provider_call_id).one_or_none()
     if call is None:
-        call = Call(provider_call_id=provider_call_id, from_e164=normalize_phone(from_raw), role=role,
-                    contact_id=contact.id if contact else None)
+        call = Call(
+            provider_call_id=provider_call_id,
+            from_e164=normalize_phone(from_raw),
+            role=role,
+            contact_id=contact.id if contact else None,
+        )
         db.add(call)
         db.commit()
     return call, role, contact

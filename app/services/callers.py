@@ -9,6 +9,7 @@ Roles:
   unknown — everyone else (a saved contact without auto_book is still "unknown",
             but the contact is returned so the agent can greet them by name).
 """
+
 from typing import Literal
 
 import phonenumbers
