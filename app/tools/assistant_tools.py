@@ -26,6 +26,7 @@ from app.tools.calendar_tools import (
     speak_time,
 )
 from app.tools.owner_tools import OWNER_TOOLS
+from app.tools.people_tools import PEOPLE_TOOLS
 from app.tools.task_tools import TASK_TOOLS
 
 logger = logging.getLogger(__name__)
@@ -199,6 +200,7 @@ ROLE_TOOLS: dict[str, list[BaseTool]] = {
         gcal_cancel_appointment,
         *OWNER_TOOLS,
         *TASK_TOOLS,
+        *PEOPLE_TOOLS,
     ],
 }
 ALL_TOOLS: dict[str, BaseTool] = {t.name: t for tools in ROLE_TOOLS.values() for t in tools}

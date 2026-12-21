@@ -330,3 +330,12 @@ def test_renaming_an_event_keeps_its_time():
         ev = next(e for e in h.calendar.snapshot() if e["id"] == "evt2")
         assert ev["summary"] == "1:1 with Dev (remote)"
         assert event_start(ev) == datetime.fromisoformat(f"2027-01-15T16:00:00{IST}")
+
+
+def test_callers_cannot_reach_contact_notes():
+    from app.graph.nodes import NOT_PERMITTED
+
+    with harness("unknown") as h:
+        for name in ("find_contact", "add_note", "add_contact"):
+            out = run_guarded(h, name, {"who": "Vikram", "note": "x", "name": "x", "phone": "+919811100010"})
+            assert out == NOT_PERMITTED, out
