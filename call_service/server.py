@@ -10,6 +10,7 @@ Exotel sends the caller number in its `start` event; Plivo doesn't, so the answe
 URL passes it to the stream in a signed query string. Both are authenticated with
 CALL_STREAM_SECRET (see stream_auth.py); unauthenticated sockets are closed.
 """
+
 import logging
 import os
 import sys
@@ -22,6 +23,7 @@ from fastapi.responses import Response
 from loguru import logger as loguru_logger
 from pipecat.runner.utils import parse_telephony_websocket
 
+from app.config import settings
 from app.graph.builder import setup_checkpointer, teardown_checkpointer
 from app.logging_filters import install_pii_filter, redact
 from call_service.bot import run_bot
@@ -31,8 +33,12 @@ from call_service.stream_auth import authorize_stream, key_ok, sign_stream_param
 def configure_loguru(sink=sys.stderr) -> None:
     """Pipecat logs through loguru (DEBUG by default, with caller numbers and TTS text): INFO + redaction."""
     loguru_logger.remove()
-    loguru_logger.add(sink, level="INFO", format="{time} | {level} | {name} — {extra[redacted]}",
-                      filter=lambda record: record["extra"].update(redacted=redact(record["message"])) or True)
+    loguru_logger.add(
+        sink,
+        level="INFO",
+        format="{time} | {level} | {name} — {extra[redacted]}",
+        filter=lambda record: record["extra"].update(redacted=redact(record["message"])) or True,
+    )
 
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s  %(levelname)-8s  %(name)s — %(message)s")
@@ -41,7 +47,17 @@ configure_loguru()
 logger = logging.getLogger(__name__)
 
 
+def check_config() -> None:
+    """Phone calls are optional, but a call service that is deployed must be able to hear and be safe."""
+    missing = [name for name in ("groq_api_key",) if not getattr(settings, name)]
+    if settings.env.lower() == "production" and not settings.call_stream_secret:
+        missing.append("call_stream_secret")
+    if missing:
+        raise RuntimeError(f"Call service config missing: {', '.join(n.upper() for n in missing)}")
+
+
 async def lifespan(_app):
+    check_config()
     await setup_checkpointer()
     yield
     await teardown_checkpointer()

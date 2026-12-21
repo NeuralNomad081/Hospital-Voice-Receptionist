@@ -9,6 +9,7 @@ whisper-large-v3-turbo is significantly more accurate, faster, and zero-cold-sta
 
 import io
 import logging
+import re
 
 import edge_tts
 import httpx
@@ -138,12 +139,20 @@ async def transcribe(audio_bytes: bytes, content_type: str = "audio/webm", langu
 # ---------------------------------------------------------------------------
 
 
+_DEVANAGARI = re.compile(r"[\u0900-\u097F]")
+
+
+def voice_for(text: str) -> str:
+    """Hindi voice for text with Devanagari in it, English voice otherwise."""
+    return settings.edge_tts_voice_hi if _DEVANAGARI.search(text) else settings.edge_tts_voice
+
+
 async def synthesise(text: str) -> bytes:
     """
     Async TTS via edge-tts. Returns raw MP3 bytes.
     Per-sentence call; the route layer parallelises across sentences.
     """
-    voice = settings.edge_tts_voice
+    voice = voice_for(text)
     communicate = edge_tts.Communicate(text, voice)
 
     chunks: list[bytes] = []

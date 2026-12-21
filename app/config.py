@@ -53,9 +53,6 @@ class Settings(BaseSettings):
     # Shared secret the scheduler sends to POST /api/tasks/tick (reminders and the daily briefing).
     cron_secret: str = ""
 
-    # Sarvam (phone STT/TTS for Hindi, English, Hinglish)
-    sarvam_api_key: str = ""
-
     # Pending bookings from unknown callers expire after this many hours.
     pending_expiry_hours: int = 24
 
@@ -73,7 +70,9 @@ class Settings(BaseSettings):
     stt_language: str = ""
 
     # TTS
-    edge_tts_voice: str = "en-US-AriaNeural"
+    # Free Microsoft Edge voices (edge-tts). The Hindi voice reads any reply with Devanagari in it.
+    edge_tts_voice: str = "en-IN-NeerjaNeural"
+    edge_tts_voice_hi: str = "hi-IN-SwaraNeural"
 
     # Database
     db_url: str = "sqlite:///./receptionist.db"

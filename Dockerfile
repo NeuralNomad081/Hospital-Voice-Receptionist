@@ -9,12 +9,10 @@ WORKDIR /app
 
 # System deps:
 #   - build-essential + libpq-dev for psycopg compile (we install psycopg[binary] anyway, but headers help if upgrading)
-#   - ffmpeg in case any audio path needs decoding (kept lean; remove if not needed)
 #   - curl for the HEALTHCHECK below
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential \
         libpq-dev \
-        ffmpeg \
         curl \
     && rm -rf /var/lib/apt/lists/*
 

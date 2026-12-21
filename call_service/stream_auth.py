@@ -10,6 +10,7 @@ Only the phone provider may open a media stream, and only it decides the caller'
 
 With CALL_STREAM_SECRET unset, every stream is refused (fail closed).
 """
+
 import hashlib
 import hmac
 import time
