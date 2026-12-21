@@ -73,7 +73,7 @@ def test_full_notes_drop_whole_old_lines_and_say_so(db):
     )
     db.commit()
     out = people_tools.add_note.invoke({"who": "Long Notes", "note": "newest"})
-    assert "oldest line" in out
+    assert "oldest note(s) were removed" in out
     notes = db.query(Contact).filter_by(name="Long Notes").one().notes
     assert len(notes) <= people_tools.MAX_NOTES
     assert notes.split("\n")[0].startswith("line ")  # cut at a line, not mid-line
@@ -84,3 +84,19 @@ def test_a_new_contacts_note_is_capped(db):
     people_tools.add_contact.invoke({"name": "Big", "phone": "+919800000010", "note": "y" * 9000})
     notes = db.query(Contact).filter_by(name="Big").one().notes
     assert notes.count("y") == people_tools.MAX_NOTE
+
+
+def test_a_multi_line_note_is_kept_as_one_note(db):
+    people_tools.add_contact.invoke({"name": "Multi", "phone": "+919800000011"})
+    people_tools.add_note.invoke({"who": "Multi", "note": "Met at the bank.\nFollow up Friday."})
+    notes = db.query(Contact).filter_by(name="Multi").one().notes
+    assert "\n" not in notes and notes.endswith("Met at the bank. Follow up Friday.")
+
+
+def test_full_notes_report_notes_dropped(db):
+    db.add(
+        Contact(name="Count Me", phone_e164="+919800000012", notes="\n".join("x" * 199 for _ in range(20)))
+    )
+    db.commit()
+    out = people_tools.add_note.invoke({"who": "Count Me", "note": "z" * 300})
+    assert "the 2 oldest note(s) were removed" in out

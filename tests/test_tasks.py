@@ -31,7 +31,7 @@ def _setup(db, monkeypatch):
 def sent(monkeypatch):
     out = []
     monkeypatch.setattr(
-        tasks.telegram, "send_message", lambda text, buttons=None: out.append((text, buttons))
+        tasks.telegram, "send_message", lambda text, buttons=None: out.append((text, buttons)) or True
     )
     return out
 
@@ -226,3 +226,46 @@ def test_snoozing_a_done_reminder_does_not_promise_one(db):
     db.commit()
     assert "already done" in tasks.handle_button(db, t.id, "snooze", NOW)
     assert db.get(Task, t.id).remind_at is None
+
+
+def test_an_undelivered_briefing_is_retried(db, monkeypatch):
+    attempts = []
+    monkeypatch.setattr(
+        tasks.telegram, "send_message", lambda text, buttons=None: attempts.append(text) and False
+    )
+    with patch.object(tasks, "get_owner_calendar", return_value=_Cal()):
+        assert tasks.send_briefing_if_due(db, NOW) is False
+        monkeypatch.setattr(
+            tasks.telegram, "send_message", lambda text, buttons=None: attempts.append(text) or True
+        )
+        assert tasks.send_briefing_if_due(db, NOW + timedelta(minutes=5)) is True
+    assert len(attempts) == 2
+
+
+def test_a_reminder_snoozed_mid_tick_is_not_sent(db, sent):
+    t = Task(text="Snoozed in between", remind_at=NOW - timedelta(minutes=1))
+    db.add(t)
+    db.commit()
+    real_all = type(db.query(Task)).all
+
+    def all_then_snooze(q):
+        rows = real_all(q)
+        if rows and not getattr(all_then_snooze, "done", False):
+            all_then_snooze.done = True
+            tasks.handle_button(db, t.id, "snooze", NOW)  # owner taps "In 1 hour" now
+        return rows
+
+    with patch.object(type(db.query(Task)), "all", all_then_snooze):
+        assert tasks.send_due_reminders(db, NOW) == 0
+    assert sent == []
+
+
+def test_all_day_events_keep_calendar_order(db, sent):
+    events = [
+        {"summary": "Alpha", "start": {"date": "2027-01-18"}},
+        {"summary": "Beta", "start": {"date": "2027-01-18"}},
+    ]
+    with patch.object(tasks, "get_owner_calendar", return_value=_Cal(events)):
+        tasks.send_briefing_if_due(db, NOW)
+    text = sent[0][0]
+    assert text.index("All day: Alpha") < text.index("All day: Beta")

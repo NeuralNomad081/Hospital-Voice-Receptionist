@@ -64,7 +64,12 @@ def send_due_reminders(db, now: datetime) -> int:
         # picked the same row gets 0 rows back and skips it.
         claimed = (
             db.query(Task)
-            .filter(Task.id == task.id, Task.reminded_at.is_(None), Task.done_at.is_(None))
+            .filter(
+                Task.id == task.id,
+                Task.reminded_at.is_(None),
+                Task.done_at.is_(None),
+                Task.remind_at <= now,  # snoozed after we selected it: not due any more
+            )
             .update({Task.reminded_at: now}, synchronize_session=False)
         )
         db.commit()
@@ -84,17 +89,17 @@ def _today_events(db, local_now: datetime) -> list[str] | None:
         events = get_owner_calendar(db).list_upcoming(days_ahead=1)
     except CalendarUnavailable:
         return None
-    lines = []
+    all_day, timed = [], []
     for ev in events:
         start_info = ev.get("start") or {}
         title = ev.get("summary") or "(no title)"
         if "dateTime" in start_info:
             start = datetime.fromisoformat(start_info["dateTime"].replace("Z", "+00:00"))
             if _aware(start).astimezone(_tz()).date() == local_now.date():
-                lines.append(f"• {_clock(start)} {title}")
+                timed.append(f"• {_clock(start)} {title}")
         elif start_info.get("date") == local_now.date().isoformat():
-            lines.insert(0, f"• All day: {title}")
-    return lines
+            all_day.append(f"• All day: {title}")
+    return all_day + timed  # all-day first, each in calendar order
 
 
 def build_briefing(db, now: datetime) -> str:
@@ -139,6 +144,7 @@ def send_briefing_if_due(db, now: datetime) -> bool:
     ):
         return False
     today = local.date().isoformat()
+    previous = row.briefing_sent_on
     # Build first, so a failure leaves the day unsent and the next tick tries again.
     text = build_briefing(db, now)
     # Claim the day with a conditional update, so overlapping ticks send it once.
@@ -153,7 +159,13 @@ def send_briefing_if_due(db, now: datetime) -> bool:
     db.commit()
     if not claimed:
         return False
-    telegram.send_message(text)
+    if not telegram.send_message(text):
+        # Not delivered: release today's claim so the next tick tries again.
+        db.query(OwnerSettings).filter(
+            OwnerSettings.id == row.id, OwnerSettings.briefing_sent_on == today
+        ).update({OwnerSettings.briefing_sent_on: previous}, synchronize_session=False)
+        db.commit()
+        return False
     return True
 
 

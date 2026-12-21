@@ -292,3 +292,61 @@ def test_calendar_down_alert_survives_a_database_error(monkeypatch):
     with patch.object(telegram, "send_message") as send:
         telegram.notify_calendar_down()
     send.assert_called_once()
+
+
+def test_calendar_down_fallback_throttle_when_the_database_is_down(monkeypatch):
+    class BrokenDB:
+        def rollback(self):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(telegram, "SessionLocal", BrokenDB)
+    monkeypatch.setattr(
+        telegram, "get_owner_settings", lambda db: (_ for _ in ()).throw(RuntimeError("db down"))
+    )
+    monkeypatch.setattr(telegram, "_calendar_down_fallback", [])
+    with patch.object(telegram, "send_message") as send:
+        telegram.notify_calendar_down()
+        telegram.notify_calendar_down()
+    send.assert_called_once()
+
+
+def test_post_reports_whether_telegram_accepted_it():
+    from types import SimpleNamespace
+
+    with patch.object(telegram.httpx, "post", return_value=SimpleNamespace(is_success=True, status_code=200)):
+        assert telegram.send_message("hi") is True
+    with patch.object(
+        telegram.httpx, "post", return_value=SimpleNamespace(is_success=False, status_code=400)
+    ):
+        assert telegram.send_message("hi") is False
+    with patch.object(telegram.httpx, "post", side_effect=RuntimeError("network")):
+        assert telegram.send_message("hi") is False
+
+
+def test_a_failed_reply_send_does_not_make_telegram_rerun_the_agent(db):
+    import asyncio
+
+    from app.services import owner_chat
+
+    runs = []
+
+    async def reply(text, channel):
+        runs.append(text)
+        return "Booked."
+
+    update = {
+        "update_id": 8888,
+        "message": {"message_id": 1, "chat": {"id": int(OWNER_CHAT)}, "text": "book it"},
+    }
+    with (
+        patch.object(owner_chat, "reply", side_effect=reply),
+        patch.object(telegram.httpx, "post", side_effect=RuntimeError("telegram down")),
+    ):
+        # The send fails, but the webhook still answers ok, so Telegram doesn't redeliver.
+        assert asyncio.run(
+            telegram_routes.webhook(update=update, x_telegram_bot_api_secret_token=SECRET, db=db)
+        ) == {"ok": True}
+    assert runs == ["book it"]

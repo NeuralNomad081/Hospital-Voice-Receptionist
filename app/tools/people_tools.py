@@ -21,7 +21,7 @@ MAX_NOTE = 1000  # one note
 
 
 def _keep_recent(notes: str) -> tuple[str, int]:
-    """Drop the oldest whole lines until the notes fit; return them and how many lines went."""
+    """Drop the oldest notes (one per line) until they fit; return them and how many went."""
     lines = notes.split("\n")
     dropped = 0
     while len("\n".join(lines)) > MAX_NOTES and len(lines) > 1:
@@ -97,7 +97,9 @@ def add_contact(name: str, phone: str, email: str = "", note: str = "") -> str:
 
 def _stamp(note: str) -> str:
     day = datetime.now(ZoneInfo(settings.owner_timezone)).strftime("%d %b %Y")
-    return f"{day}: {note.strip()}"
+    # One note per line: line breaks inside a note become spaces, so trimming old notes
+    # removes whole notes and the dropped count is a count of notes.
+    return f"{day}: {' '.join(note.split())}"
 
 
 @tool
@@ -112,12 +114,14 @@ def add_note(who: str, note: str) -> str:
             return f"No contact matches {who!r}. Save them with add_contact first."
         if len(found) > 1:
             return "More than one contact matches: " + ", ".join(c.name for c in found) + ". Which one?"
-        c = found[0]
+        # Lock the row while appending, so two notes added at once can't overwrite each
+        # other (Postgres; SQLite serialises writes anyway).
+        c = db.query(Contact).filter(Contact.id == found[0].id).with_for_update().one()
         entry = _stamp(note[:MAX_NOTE])
         c.notes, dropped = _keep_recent(f"{c.notes}\n{entry}" if c.notes else entry)
         db.commit()
         if dropped:
-            return f"Noted on {c.name}. Their notes were full, so the {dropped} oldest line(s) were removed."
+            return f"Noted on {c.name}. Their notes were full, so the {dropped} oldest note(s) were removed."
         return f"Noted on {c.name}."
     finally:
         db.close()

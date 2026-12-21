@@ -62,7 +62,12 @@ function scheduleExpiry() {
 
 function subscribe(fn) {
   listeners.add(fn);
-  const onStorage = (e) => e.key === KEY && emit(); // sign-in or sign-out in another tab
+  // Sign-in or sign-out in another tab: re-arm the expiry timer for the new session too.
+  const onStorage = (e) => {
+    if (e.key !== KEY) return;
+    scheduleExpiry();
+    emit();
+  };
   window.addEventListener('storage', onStorage);
   scheduleExpiry();
   return () => {
