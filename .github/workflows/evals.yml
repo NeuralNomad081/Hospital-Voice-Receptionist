@@ -50,7 +50,6 @@ jobs:
       DB_URL: postgresql://ci:ci@localhost:5432/ci
       GOOGLE_API_KEY: ${{ secrets.EVAL_GOOGLE_API_KEY || 'dummy' }}
       GROQ_API_KEY: ${{ secrets.EVAL_GROQ_API_KEY || 'dummy' }}
-      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_dummy
       HAS_KEY: ${{ secrets.EVAL_GOOGLE_API_KEY != '' }}
     steps:
       - uses: actions/checkout@v4

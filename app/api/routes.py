@@ -233,7 +233,7 @@ async def converse(
 
             initial_state = {
                 "messages": [HumanMessage(content=transcript)],
-                # Web channel = the Clerk-authenticated owner talking to their assistant.
+                # Web channel = the signed-in owner talking to their assistant.
                 "caller_role": "owner",
                 "caller_name": None,
                 "call_id": None,

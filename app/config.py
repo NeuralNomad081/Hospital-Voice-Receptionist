@@ -29,7 +29,10 @@ class Settings(BaseSettings):
     # Owner identity (single-owner assistant)
     owner_first_name: str = ""
     owner_phone: str = ""
-    owner_clerk_user_id: str = ""
+    # Web sign-in: the passcode you type, and the secret that signs session tokens.
+    owner_passcode: str = ""
+    session_secret: str = ""
+    session_days: int = 30
     # Only trust "caller ID == owner's phone" as the owner when forwarded calls are known
     # to carry the ORIGINAL caller's number. Off by default (see design doc).
     owner_caller_id_trusted: bool = False
@@ -77,14 +80,6 @@ class Settings(BaseSettings):
     # Database
     db_url: str = "sqlite:///./receptionist.db"
 
-    # Clerk Auth — publishable key encodes the JWKS host; secret key is for backend Clerk SDK use.
-    next_public_clerk_publishable_key: str = ""
-    clerk_secret_key: str = ""
-
-    # Optional: expected audience claim for Clerk JWT. If empty, audience is not enforced
-    # (Clerk default templates don't issue `aud`). Keep empty unless you've configured a JWT template.
-    clerk_jwt_audience: str = ""
-
     # Google Calendar to read/write as the owner ("primary" = owner's main calendar)
     google_calendar_id: str = "primary"
 
@@ -101,15 +96,16 @@ def _validate_for_production() -> None:
         missing.append("GOOGLE_API_KEY")
     if not settings.groq_api_key:
         missing.append("GROQ_API_KEY")
-    if not settings.next_public_clerk_publishable_key:
-        missing.append("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY")
+    if len(settings.owner_passcode) < 12:
+        missing.append("OWNER_PASSCODE (at least 12 characters)")
+    if len(settings.session_secret) < 32:
+        missing.append("SESSION_SECRET (at least 32 characters)")
     origins = [o.strip() for o in settings.frontend_cors_origins.split(",") if o.strip()]
     if not origins:
         missing.append("FRONTEND_CORS_ORIGINS (must list at least one origin)")
     if "*" in origins:
         raise RuntimeError("FRONTEND_CORS_ORIGINS=* is not allowed in production (allow_credentials=True).")
     for name in (
-        "owner_clerk_user_id",
         "token_encryption_key",
         "telegram_bot_token",
         "telegram_owner_chat_id",

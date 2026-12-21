@@ -11,7 +11,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy.exc import IntegrityError
 
-from app.api.auth import UserContext, require_owner
+from app.api.auth import OWNER_ID, UserContext, require_owner
 from app.config import settings
 from app.db.database import get_db
 from app.db.models import Call, Contact, PendingBooking, get_owner_settings
@@ -235,7 +235,7 @@ def google_connect(user: UserContext = Depends(require_owner)):
 @google_router.get("/callback")
 def google_callback(code: str, state: str, db=Depends(get_db)):
     user_id = verify_state(state)
-    if not user_id or user_id != settings.owner_clerk_user_id:
+    if user_id != OWNER_ID:
         raise HTTPException(
             status_code=400, detail="Invalid or expired sign-in link. Start again from Settings."
         )

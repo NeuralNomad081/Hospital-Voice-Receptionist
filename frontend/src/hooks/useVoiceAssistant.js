@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { useAuth } from '@clerk/nextjs';
+import { getToken } from '@/lib/auth';
 import { useVAD } from './useVAD';
 import { fetchEventSource } from '@microsoft/fetch-event-source';
 
@@ -10,7 +10,6 @@ import { fetchEventSource } from '@microsoft/fetch-event-source';
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 export function useVoiceAssistant() {
-  const { getToken } = useAuth();
 
   const [status, setStatus] = useState('Ready');
   const [statusState, setStatusState] = useState('');
@@ -34,12 +33,12 @@ export function useVoiceAssistant() {
   const isPlayingRef = useRef(false);
   const isBusyRef = useRef(false);
 
-  // Always-fresh token: never reuse a stale one across requests.
+  // Session token from sign-in; read fresh each request.
   const fetchFreshToken = useCallback(async () => {
-    const t = await getToken({ skipCache: true });
-    if (!t) throw new Error('Not authenticated.');
+    const t = getToken();
+    if (!t) throw new Error('Not signed in.');
     return t;
-  }, [getToken]);
+  }, []);
 
   const getAudioContext = () => {
     if (!audioCtxRef.current) {
@@ -225,7 +224,7 @@ export function useVoiceAssistant() {
     try {
       setIsTyping(true);
 
-      // Fetch a fresh token each turn so long-lived sessions don't die at the 1h Clerk expiry.
+      // Read the token each turn: it may have been cleared by signing out in another tab.
       const token = await fetchFreshToken();
 
       await fetchEventSource(`${API_URL}/api/converse`, {

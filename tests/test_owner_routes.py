@@ -15,7 +15,6 @@ from app.db.models import Call, Contact, get_owner_settings
 
 @pytest.fixture
 def make_client(db, monkeypatch):
-    monkeypatch.setattr(settings, "owner_clerk_user_id", "owner")
     monkeypatch.setattr(settings, "token_encryption_key", Fernet.generate_key().decode())
 
     def _make(user_id="owner"):

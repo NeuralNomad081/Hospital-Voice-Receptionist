@@ -19,6 +19,7 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
+from app.api.auth import router as auth_router
 from app.api.limiter import limiter
 from app.api.owner_routes import google_router
 from app.api.owner_routes import router as owner_router
@@ -121,6 +122,7 @@ async def healthz():
 
 
 # API routes
+app.include_router(auth_router)
 app.include_router(router)
 app.include_router(telegram_router)
 app.include_router(owner_router)

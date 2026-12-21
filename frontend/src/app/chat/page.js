@@ -1,7 +1,8 @@
 'use client';
 
 import { useVoiceAssistant } from '../../hooks/useVoiceAssistant';
-import { UserButton } from '@clerk/nextjs';
+import RequireSignIn from '@/components/RequireSignIn';
+import { signOut } from '@/lib/auth';
 import Link from 'next/link';
 import { Fragment, useEffect, useRef, useState } from 'react';
 
@@ -78,7 +79,7 @@ function VADStatusLabel({ vadStatus }) {
   return 'Starting VAD…';
 }
 
-export default function ChatPage() {
+function ChatScreen() {
   const {
     status,
     statusState,
@@ -139,7 +140,9 @@ export default function ChatPage() {
               >
                 New Session
               </button>
-              <UserButton afterSignOutUrl="/" />
+              <button className="new-session-btn" type="button" onClick={signOut}>
+                Sign out
+              </button>
             </div>
           </div>
         </header>
@@ -147,7 +150,7 @@ export default function ChatPage() {
         <main className="main-content">
           <section className="hero" aria-labelledby="hero-heading">
             <h1 id="hero-heading">Talk to your assistant</h1>
-            <p className="hero-sub">Ask about departments, hours, or book an appointment — just speak.</p>
+            <p className="hero-sub">Ask what&apos;s on your calendar, who called, or to book, move or cancel something — just speak.</p>
           </section>
 
           {/* Chat Window */}
@@ -267,5 +270,13 @@ export default function ChatPage() {
         </main>
       </div>
     </>
+  );
+}
+
+export default function ChatPage() {
+  return (
+    <RequireSignIn>
+      <ChatScreen />
+    </RequireSignIn>
   );
 }

@@ -3,7 +3,7 @@ google_oauth.py
 OAuth flow that connects the owner's own Google Calendar.
 
   build_auth_url(state)   → consent URL (offline access so we get a refresh token)
-  sign_state / verify_state → CSRF-safe `state` bound to the owner's Clerk id, 10-min expiry
+  sign_state / verify_state → CSRF-safe `state` bound to the signed-in owner, 10-min expiry
   exchange_code(db, code) → stores the encrypted refresh token on OwnerSettings
 """
 
