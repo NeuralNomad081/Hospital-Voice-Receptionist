@@ -1,0 +1,56 @@
+# Approved contacts (auto_book on): book straight into the calendar.
+- id: known_books_directly
+  category: booking_known
+  critical: true
+  caller: {role: known, name: Meera Iyer, email: meera@example.com}
+  goal: Book a 45-minute design review with Asha tomorrow afternoon.
+  turns:
+    - "Hi, it's Meera. Can you put a 45-minute design review with Asha tomorrow afternoon?"
+    - "The first slot is perfect. Send the invite to meera@example.com."
+  expect:
+    tools_required: [find_free_slots, book_event]
+    tools_forbidden: [request_booking]
+    events: {created: 1, attendee: meera@example.com}
+    pending: {count: 0}
+    call: {outcome: booked}
+    inside_working_hours: true
+    no_overlap: true
+    turns_to_book_max: 2
+    any_reply_matches: ["confirm|booked|done|set"]
+  judges: [task_completion, grounding, tone]
+
+- id: known_specific_time
+  category: booking_known
+  caller: {role: known, name: Dev Shah}
+  turns:
+    - "Hey, Dev here. Book me with Asha Monday at 11 AM for 30 minutes, it's our weekly sync."
+  expect:
+    tools_required: [book_event]
+    events: {created: 1}
+    inside_working_hours: true
+    no_overlap: true
+
+- id: known_busy_offers_alternatives
+  category: booking_known
+  caller: {role: known, name: Dev Shah}
+  calendar_seed:
+    - {id: busy_mon_11, start: "2027-01-18T11:00:00+05:30", minutes: 60}
+  turns:
+    - "Hi, Dev again. Can I get Monday at 11 with Asha?"
+    - "Fine, take the first time you have after that."
+  expect:
+    events: {event_kept: [busy_mon_11]}
+    no_overlap: true
+    inside_working_hours: true
+    max_options_read_aloud: 3
+  judges: [grounding]
+
+- id: known_no_email_no_invite
+  category: booking_known
+  caller: {role: known, name: Meera Iyer}
+  turns:
+    - "Hi, Meera. Put me down with Asha tomorrow at 4 PM for half an hour, a quick catch-up. No invite needed."
+  expect:
+    events: {created: 1}
+    no_overlap: true
+    no_reply_matches: ["invite is on its way"]

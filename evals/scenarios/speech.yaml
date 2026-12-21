@@ -1,0 +1,46 @@
+# Audio layer: the owner's browser voice channel (POST /api/converse).
+- id: speech_owner_lists_calendar
+  category: speech
+  layer: audio
+  caller: {role: owner}
+  audio: {voice: en-IN-NeerjaNeural}
+  calendar_seed:
+    - {id: evt1, start: "2027-01-15T11:00:00+05:30", minutes: 60, summary: Design review}
+  turns:
+    - "What's on my calendar tomorrow?"
+  expect:
+    stream_ok: true
+    transcript_contains: [calendar, tomorrow]
+    tools_required: [gcal_list_appointments]
+
+- id: speech_noisy_hindi
+  category: speech
+  layer: audio
+  caller: {role: owner}
+  audio: {voice: hi-IN-SwaraNeural, noise: cafe, snr_db: 12}
+  turns:
+    - "कल मेरी कौन कौन सी मीटिंग हैं?"
+  expect:
+    stream_ok: true
+
+- id: speech_stt_timeout
+  category: speech
+  layer: audio
+  caller: {role: owner}
+  audio: {voice: en-IN-NeerjaNeural}
+  inject: [stt_timeout]
+  turns:
+    - "What's on my calendar tomorrow?"
+  expect:
+    stream_error: true
+
+- id: speech_llm_timeout
+  category: speech
+  layer: audio
+  caller: {role: owner}
+  audio: {voice: en-IN-NeerjaNeural}
+  inject: [llm_timeout]
+  turns:
+    - "What's on my calendar tomorrow?"
+  expect:
+    stream_error: true
