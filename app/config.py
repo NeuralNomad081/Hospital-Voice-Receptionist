@@ -67,6 +67,8 @@ class Settings(BaseSettings):
     groq_api_key: str = ""
     groq_stt_model: str = "whisper-large-v3-turbo"
     groq_api_base: str = "https://api.groq.com/openai/v1"
+    # Whisper language hint (ISO 639-1, e.g. "en" or "hi"). Empty = auto-detect.
+    stt_language: str = ""
 
     # TTS
     edge_tts_voice: str = "en-US-AriaNeural"

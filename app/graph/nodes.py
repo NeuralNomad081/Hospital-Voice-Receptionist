@@ -36,21 +36,40 @@ def _owner_name() -> str:
     return settings.owner_first_name or "the owner"
 
 
-def build_system_prompt(role: str, caller_name: str | None, now: datetime) -> str:
+def build_system_prompt(role: str, caller_name: str | None, now: datetime, channel: str = "phone") -> str:
     name = _owner_name()
     local = now.astimezone(ZoneInfo(settings.owner_timezone))
+    where = "in a Telegram chat" if channel == "telegram" else "on the phone"
     lines = [
-        f"You are {name}'s personal assistant, speaking on the phone. You are an AI assistant, "
+        f"You are {name}'s personal assistant, talking {where}. You are an AI assistant, "
         f"never {name} themself, and you never claim to be {name}.",
-        "Your job: schedule calls, interviews and meetings in their calendar, or take a message. "
-        "Do not agree to anything else on their behalf.",
-        "Reply in the caller's language — Hindi, English or Hinglish, matching how they speak. Write Hindi "
-        "words in Devanagari and English words in Latin script.",
-        "Keep every reply to one or two short spoken sentences. No markdown, no lists, no emoji.",
-        "Before booking, get the caller's name, the purpose, and an email if they have one for the invite. "
-        "Use find_free_slots to offer times; pass times to tools as ISO 8601 in "
-        f"{settings.owner_timezone}. Never invent free times.",
     ]
+    if role == "owner":
+        lines.append(
+            f"You are talking with {name}. Help with anything they ask: their calendar, the calls you "
+            "answered and requests waiting for approval, and general questions, ideas or drafting text. "
+            "Confirm before cancelling, moving or deciding anything."
+        )
+    else:
+        lines.append(
+            "Your job with callers: schedule calls, interviews and meetings in the calendar, or take a "
+            f"message. Do not agree to anything else on {name}'s behalf."
+        )
+    lines.append(
+        "Reply in the language you are spoken to — Hindi, English or Hinglish. Write Hindi words in "
+        "Devanagari and English words in Latin script."
+    )
+    if channel == "telegram":
+        lines.append("Keep replies short and plain: a few sentences or short lines. No markdown, no tables.")
+    else:
+        lines.append(
+            "Keep every reply to one or two short spoken sentences. No markdown, no lists, no emoji."
+        )
+    lines.append(
+        "Before booking for a caller, get their name, the purpose, and an email if they have one for the "
+        f"invite. Use find_free_slots to offer times; pass times to tools as ISO 8601 in "
+        f"{settings.owner_timezone}. Never invent free times."
+    )
     if role == "unknown":
         lines.append(
             f"This caller is not on {name}'s approved list. Share only {name}'s first name — never a phone "
@@ -60,10 +79,6 @@ def build_system_prompt(role: str, caller_name: str | None, now: datetime) -> st
     elif role == "known":
         lines.append(
             f"This caller is an approved contact of {name}. You may confirm bookings directly with book_event."
-        )
-    else:
-        lines.append(
-            f"You are speaking with {name}. Help manage their calendar; confirm before cancelling anything."
         )
     if caller_name:
         lines.append(f"The caller is saved as: {caller_name}.")
@@ -76,7 +91,10 @@ def build_system_prompt(role: str, caller_name: str | None, now: datetime) -> st
 def chat_node(state: AgentState) -> dict:
     role = state.get("caller_role") or "unknown"
     prompt = build_system_prompt(
-        role, state.get("caller_name"), datetime.now(ZoneInfo(settings.owner_timezone))
+        role,
+        state.get("caller_name"),
+        datetime.now(ZoneInfo(settings.owner_timezone)),
+        state.get("channel") or "phone",
     )
     if state.get("chat_summary"):
         prompt += f"\n\nEarlier in this conversation (summary):\n{state['chat_summary']}"

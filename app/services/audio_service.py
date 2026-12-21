@@ -80,7 +80,7 @@ def _client() -> httpx.AsyncClient:
     return _http_client
 
 
-async def transcribe(audio_bytes: bytes, content_type: str = "audio/webm") -> str:
+async def transcribe(audio_bytes: bytes, content_type: str = "audio/webm", language: str = "") -> str:
     """
     Transcribe an audio blob via Groq's OpenAI-compatible Whisper endpoint.
 
@@ -105,10 +105,12 @@ async def transcribe(audio_bytes: bytes, content_type: str = "audio/webm") -> st
     files = {"file": (filename, io.BytesIO(audio_bytes), content_type)}
     data = {
         "model": settings.groq_stt_model,
-        "language": "en",
         "response_format": "json",
         "temperature": "0",
     }
+    if language or settings.stt_language:
+        # Empty means auto-detect, which Hindi and Hinglish speakers need.
+        data["language"] = language or settings.stt_language
 
     try:
         resp = await _client().post("/audio/transcriptions", files=files, data=data)

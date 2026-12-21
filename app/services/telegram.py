@@ -32,7 +32,12 @@ def _post(method: str, payload: dict) -> None:
         logger.warning("Telegram %s failed: %s", method, type(exc).__name__)
 
 
+MAX_TEXT = 4000  # Telegram's limit is 4096 characters per message
+
+
 def send_message(text: str, buttons: list[list[tuple[str, str]]] | None = None) -> None:
+    if len(text) > MAX_TEXT:
+        text = text[: MAX_TEXT - 1] + "…"
     payload: dict = {"chat_id": settings.telegram_owner_chat_id, "text": text}
     if buttons:
         payload["reply_markup"] = {
@@ -47,6 +52,29 @@ def edit_message(chat_id: str, message_id: int, text: str) -> None:
 
 def answer_callback(callback_id: str, text: str = "") -> None:
     _post("answerCallbackQuery", {"callback_query_id": callback_id, "text": text})
+
+
+def send_typing() -> None:
+    _post("sendChatAction", {"chat_id": settings.telegram_owner_chat_id, "action": "typing"})
+
+
+MAX_VOICE_BYTES = 10 * 1024 * 1024
+
+
+def download_file(file_id: str) -> bytes:
+    """Fetch a file the owner sent (a voice note). Raises on any failure."""
+    base = f"{API}/bot{settings.telegram_bot_token}"
+    meta = httpx.get(f"{base}/getFile", params={"file_id": file_id}, timeout=10)
+    meta.raise_for_status()
+    info = meta.json().get("result") or {}
+    if int(info.get("file_size") or 0) > MAX_VOICE_BYTES:
+        raise ValueError("file too large")
+    path = info.get("file_path")
+    if not path:
+        raise ValueError("Telegram returned no file path")
+    resp = httpx.get(f"{API}/file/bot{settings.telegram_bot_token}/{path}", timeout=20)
+    resp.raise_for_status()
+    return resp.content
 
 
 def _local(dt) -> str:

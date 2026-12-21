@@ -135,3 +135,99 @@ def test_calendar_down_alert_is_sent_at_most_once_an_hour(db, monkeypatch):
     db.commit()
     telegram.notify_calendar_down()
     assert len(sent) == 2
+
+
+def _say(client, msg, chat=OWNER_CHAT, update_id=None):
+    msg = {"message_id": 9, "chat": {"id": int(chat)}, **msg}
+    update = {"message": msg}
+    if update_id is not None:
+        update["update_id"] = update_id
+    return client.post(
+        "/api/telegram/webhook", json=update, headers={"X-Telegram-Bot-Api-Secret-Token": SECRET}
+    )
+
+
+def test_owner_text_goes_to_the_assistant(client):
+    from app.services import owner_chat
+
+    async def fake_reply(text, channel):
+        assert (text, channel) == ("what's on tomorrow?", "telegram")
+        return "Two meetings."
+
+    with (
+        patch.object(owner_chat, "reply", side_effect=fake_reply),
+        patch.object(telegram, "send_message") as send,
+        patch.object(telegram, "send_typing"),
+    ):
+        assert _say(client, {"text": "what's on tomorrow?"}).status_code == 200
+    send.assert_called_once_with("Two meetings.")
+
+
+def test_messages_from_other_chats_are_ignored(client):
+    from app.services import owner_chat
+
+    with patch.object(owner_chat, "reply") as rep, patch.object(telegram, "send_message") as send:
+        _say(client, {"text": "hi"}, chat="2222")
+    rep.assert_not_called()
+    send.assert_not_called()
+
+
+def test_voice_note_is_transcribed_then_answered(client):
+    from app.services import owner_chat
+
+    async def fake_transcribe(audio, content_type):
+        assert audio == b"OGG"
+        return "cancel my 3pm"
+
+    async def fake_reply(text, channel):
+        return f"heard: {text}"
+
+    with (
+        patch.object(telegram, "download_file", return_value=b"OGG"),
+        patch.object(telegram_routes, "transcribe", side_effect=fake_transcribe),
+        patch.object(owner_chat, "reply", side_effect=fake_reply),
+        patch.object(telegram, "send_message") as send,
+        patch.object(telegram, "send_typing"),
+    ):
+        _say(client, {"voice": {"file_id": "f1", "mime_type": "audio/ogg"}})
+    send.assert_called_once_with("heard: cancel my 3pm")
+
+
+def test_unclear_voice_note_asks_again(client):
+    with (
+        patch.object(telegram, "download_file", side_effect=RuntimeError("boom")),
+        patch.object(telegram, "send_message") as send,
+    ):
+        _say(client, {"voice": {"file_id": "f1"}})
+    assert "couldn't make out" in send.call_args.args[0]
+
+
+def test_start_command_says_hello_without_the_llm(client):
+    from app.services import owner_chat
+
+    with patch.object(owner_chat, "reply") as rep, patch.object(telegram, "send_message") as send:
+        _say(client, {"text": "/start"})
+    rep.assert_not_called()
+    assert send.call_args.args[0] == telegram_routes.HELLO
+
+
+def test_retried_update_is_answered_once(client):
+    from app.services import owner_chat
+
+    async def fake_reply(text, channel):
+        return "ok"
+
+    with (
+        patch.object(owner_chat, "reply", side_effect=fake_reply) as rep,
+        patch.object(telegram, "send_message"),
+        patch.object(telegram, "send_typing"),
+    ):
+        _say(client, {"text": "hi"}, update_id=4242)
+        _say(client, {"text": "hi"}, update_id=4242)
+    assert rep.call_count == 1
+
+
+def test_long_replies_are_cut_to_telegrams_limit():
+    with patch.object(telegram, "_post") as post:
+        telegram.send_message("x" * 5000)
+    assert len(post.call_args.args[1]["text"]) == telegram.MAX_TEXT

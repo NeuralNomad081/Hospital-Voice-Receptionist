@@ -25,6 +25,7 @@ from app.tools.calendar_tools import (
     parse_local_datetime,
     speak_time,
 )
+from app.tools.owner_tools import OWNER_TOOLS
 
 logger = logging.getLogger(__name__)
 
@@ -195,6 +196,7 @@ ROLE_TOOLS: dict[str, list[BaseTool]] = {
         gcal_list_appointments,
         gcal_edit_appointment,
         gcal_cancel_appointment,
+        *OWNER_TOOLS,
     ],
 }
 ALL_TOOLS: dict[str, BaseTool] = {t.name: t for tools in ROLE_TOOLS.values() for t in tools}
