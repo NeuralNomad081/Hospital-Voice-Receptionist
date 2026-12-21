@@ -2,7 +2,6 @@
 """Regression tests for the final whole-branch review findings (C1, I1–I6)."""
 
 import asyncio
-import inspect
 import io
 import logging
 import threading
@@ -209,10 +208,31 @@ def test_loguru_output_is_redacted():
 # ---------------------------------------------------------------- I5: blocking I/O off the loop
 
 
-def test_telegram_webhook_runs_in_threadpool():
-    from app.api import telegram_routes
+def test_telegram_button_presses_run_off_the_event_loop(db, monkeypatch):
+    import asyncio
 
-    assert not inspect.iscoroutinefunction(telegram_routes.webhook)
+    from app.api import telegram_routes
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "telegram_webhook_secret", "s")
+    monkeypatch.setattr(settings, "telegram_owner_chat_id", "1")
+    seen = {}
+
+    def record(db_, cq):
+        seen["thread"] = threading.get_ident()
+
+    monkeypatch.setattr(telegram_routes, "_callback", record)
+    update = {
+        "update_id": 991,
+        "callback_query": {"id": "c", "data": "pb:1:approve", "message": {"chat": {"id": 1}}},
+    }
+
+    async def run():
+        seen["loop"] = threading.get_ident()
+        await telegram_routes.webhook(update=update, x_telegram_bot_api_secret_token="s", db=db)
+
+    asyncio.run(run())
+    assert seen["thread"] != seen["loop"]
 
 
 def test_end_call_notifies_off_the_event_loop(db):

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { useAuth } from '@clerk/nextjs';
+import { getToken } from '@/lib/auth';
 import { useVAD } from './useVAD';
 import { fetchEventSource } from '@microsoft/fetch-event-source';
 
@@ -10,7 +10,6 @@ import { fetchEventSource } from '@microsoft/fetch-event-source';
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 export function useVoiceAssistant() {
-  const { getToken } = useAuth();
 
   const [status, setStatus] = useState('Ready');
   const [statusState, setStatusState] = useState('');
@@ -32,14 +31,15 @@ export function useVoiceAssistant() {
   const turnAbortRef = useRef(null);
 
   const isPlayingRef = useRef(false);
+  const playGenRef = useRef(0);
   const isBusyRef = useRef(false);
 
-  // Always-fresh token: never reuse a stale one across requests.
+  // Session token from sign-in; read fresh each request.
   const fetchFreshToken = useCallback(async () => {
-    const t = await getToken({ skipCache: true });
-    if (!t) throw new Error('Not authenticated.');
+    const t = getToken();
+    if (!t) throw new Error('Not signed in.');
     return t;
-  }, [getToken]);
+  }, []);
 
   const getAudioContext = () => {
     if (!audioCtxRef.current) {
@@ -52,6 +52,7 @@ export function useVoiceAssistant() {
   };
 
   const stopAgentAudio = useCallback(() => {
+    playGenRef.current += 1; // a clip still decoding sees this and doesn't play
     audioQueueRef.current = [];
     isPlayingRef.current = false;
     setIsPlaying(false);
@@ -71,40 +72,46 @@ export function useVoiceAssistant() {
     setIsTyping(false);
   }, []);
 
-  const playNext = useCallback(async () => {
-    if (audioQueueRef.current.length === 0) {
-      isPlayingRef.current = false;
-      currentSourceRef.current = null;
-      setIsPlaying(false);
-      setStatus('Ready');
-      setStatusState('');
-      return;
-    }
-
-    isPlayingRef.current = true;
-    setIsPlaying(true);
-    setStatus('Speaking…');
-    setStatusState('busy');
-
-    const raw = audioQueueRef.current.shift();
-    const ctx = getAudioContext();
-    try {
-      if (ctx.state === 'suspended') await ctx.resume();
-      const decoded = await ctx.decodeAudioData(raw);
-      const src = ctx.createBufferSource();
-      src.buffer = decoded;
-      src.connect(ctx.destination);
-      currentSourceRef.current = src;
-      src.onended = () => {
+  // Plays queued clips one after another. `step` calls itself when a clip ends.
+  const playNext = useCallback(() => {
+    const step = async () => {
+      if (audioQueueRef.current.length === 0) {
+        isPlayingRef.current = false;
         currentSourceRef.current = null;
-        playNext();
-      };
-      src.start(0);
-    } catch (err) {
-      console.warn('Audio playback error:', err);
-      currentSourceRef.current = null;
-      playNext();
-    }
+        setIsPlaying(false);
+        setStatus('Ready');
+        setStatusState('');
+        return;
+      }
+
+      isPlayingRef.current = true;
+      setIsPlaying(true);
+      setStatus('Speaking…');
+      setStatusState('busy');
+
+      const raw = audioQueueRef.current.shift();
+      const ctx = getAudioContext();
+      const gen = playGenRef.current;
+      try {
+        if (ctx.state === 'suspended') await ctx.resume();
+        const decoded = await ctx.decodeAudioData(raw);
+        if (gen !== playGenRef.current) return; // stopped while decoding
+        const src = ctx.createBufferSource();
+        src.buffer = decoded;
+        src.connect(ctx.destination);
+        currentSourceRef.current = src;
+        src.onended = () => {
+          currentSourceRef.current = null;
+          step();
+        };
+        src.start(0);
+      } catch (err) {
+        console.warn('Audio playback error:', err);
+        currentSourceRef.current = null;
+        step();
+      }
+    };
+    return step();
   }, []);
 
   const enqueueAudio = useCallback((base64Mp3) => {
@@ -221,7 +228,7 @@ export function useVoiceAssistant() {
     try {
       setIsTyping(true);
 
-      // Fetch a fresh token each turn so long-lived sessions don't die at the 1h Clerk expiry.
+      // Read the token each turn: it may have been cleared by signing out in another tab.
       const token = await fetchFreshToken();
 
       await fetchEventSource(`${API_URL}/api/converse`, {

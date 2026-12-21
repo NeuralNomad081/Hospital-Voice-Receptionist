@@ -10,6 +10,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Vendored ONNX runtime and VAD bundles copied in for the browser VAD.
+    "public/vad/**",
   ]),
 ]);
 

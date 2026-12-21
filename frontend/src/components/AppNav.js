@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { UserButton } from '@clerk/nextjs';
+import RequireSignIn from './RequireSignIn';
+import { signOut } from '@/lib/auth';
 import styles from './dashboard.module.css';
 
 const LINKS = [
@@ -24,7 +25,7 @@ export default function AppNav() {
             {label}
           </Link>
         ))}
-        <UserButton />
+        <button type="button" className={styles.ghost} onClick={signOut}>Sign out</button>
       </div>
     </nav>
   );
@@ -32,7 +33,7 @@ export default function AppNav() {
 
 export function Page({ title, subtitle, children }) {
   return (
-    <>
+    <RequireSignIn>
       <AppNav />
       <main className={styles.main}>
         <header className={styles.header}>
@@ -41,6 +42,6 @@ export function Page({ title, subtitle, children }) {
         </header>
         {children}
       </main>
-    </>
+    </RequireSignIn>
   );
 }

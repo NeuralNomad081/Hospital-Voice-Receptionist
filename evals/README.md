@@ -104,15 +104,14 @@ By default they block like any failure. The workflow passes
 `--allow-known-gaps`, which reports them as warnings instead. Drop that flag
 once they're fixed.
 
-### Known gaps caught today
+### Known gaps
 
-| Scenario / test | Gap |
-|---|---|
-| `owner_move_keeps_duration`, `test_moving_an_event_keeps_its_length` | `gcal_edit_appointment` defaults `new_duration_minutes=30`, so moving a longer event shortens it |
-| `test_moving_an_event_onto_a_busy_time_is_refused` | `gcal_edit_appointment` moves an event onto a busy time without checking |
-| `long_call_remembers_name`, `test_rolling_summary_survives_the_next_turn` | every turn sends `chat_summary: ""`, wiping the rolling summary |
+None today. The first three the harness caught (moving an event shortened it,
+moving onto a busy time wasn't refused, every turn wiped the rolling summary)
+are fixed, and their tests now guard the fixes.
 
-The pytest versions are strict xfails: when a fix lands they XPASS, pytest
+When you find a new one, mark the test with `@pytest.mark.known_gap` and a strict
+`xfail`, and set `known_gap:` on the scenario. The pytest versions are strict xfails: when a fix lands they XPASS, pytest
 fails, and you remove the marker so the test guards the fix.
 
 ## Judges and calibration

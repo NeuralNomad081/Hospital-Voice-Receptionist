@@ -1,33 +1,66 @@
+'use client';
+
 import Link from 'next/link';
-import { SignInButton } from '@clerk/nextjs';
-import { auth } from '@clerk/nextjs/server';
+import { useState } from 'react';
 import AppNav from '@/components/AppNav';
 import styles from '@/components/dashboard.module.css';
+import { signIn, useSignedIn } from '@/lib/auth';
 
 const SECTIONS = [
   ['/approvals', 'Approvals', 'Callers not on your list asked for these times.'],
   ['/calls', 'Calls', 'Who called, why, and what was booked.'],
-  ['/contacts', 'Contacts', 'People who can be booked without asking you.'],
-  ['/settings', 'Settings', 'Working hours, buffers, and your Google Calendar.'],
-  ['/chat', 'Talk to your assistant', 'Check or change your schedule by voice.'],
+  ['/contacts', 'Contacts', 'The people you know, your notes on them, and who can book you directly.'],
+  ['/settings', 'Settings', 'Working hours, your morning briefing, and your Google Calendar.'],
+  ['/chat', 'Talk to your assistant', 'Check or change your schedule by voice. You can also text it on Telegram.'],
 ];
 
-export default async function Home() {
-  const { userId } = await auth();
+function SignIn() {
+  const [passcode, setPasscode] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  if (!userId) {
-    return (
-      <main className={styles.main} style={{ textAlign: 'center', paddingTop: '20vh' }}>
-        <h1 style={{ fontSize: '2rem', marginBottom: '0.75rem' }}>Your personal assistant</h1>
-        <p className={styles.muted} style={{ marginBottom: '1.5rem' }}>
-          Answers the calls you miss, books people into your calendar, and checks with you first when it should.
-        </p>
-        <SignInButton mode="modal">
-          <button className={styles.button}>Sign in</button>
-        </SignInButton>
-      </main>
-    );
+  async function submit(e) {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      await signIn(passcode);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
   }
+
+  return (
+    <main className={styles.main} style={{ textAlign: 'center', paddingTop: '20vh', maxWidth: 420 }}>
+      <h1 style={{ fontSize: '2rem', marginBottom: '0.75rem' }}>Your personal assistant</h1>
+      <p className={styles.muted} style={{ marginBottom: '1.5rem' }}>
+        Answers the calls you miss, books people into your calendar, and checks with you first when it should.
+      </p>
+      <form onSubmit={submit} style={{ display: 'grid', gap: '0.75rem' }}>
+        {error && <p className={styles.error}>{error}</p>}
+        <input
+          className={styles.input}
+          type="password"
+          autoComplete="current-password"
+          placeholder="Passcode"
+          aria-label="Passcode"
+          value={passcode}
+          onChange={(e) => setPasscode(e.target.value)}
+          autoFocus
+        />
+        <button className={styles.button} type="submit" disabled={busy || !passcode}>
+          {busy ? 'Signing in…' : 'Sign in'}
+        </button>
+      </form>
+    </main>
+  );
+}
+
+export default function Home() {
+  const signedIn = useSignedIn();
+  if (signedIn === undefined) return null;
+  if (!signedIn) return <SignIn />;
 
   return (
     <>

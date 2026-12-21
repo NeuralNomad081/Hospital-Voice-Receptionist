@@ -11,7 +11,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy.exc import IntegrityError
 
-from app.api.auth import UserContext, require_owner
+from app.api.auth import OWNER_ID, UserContext, require_owner
 from app.config import settings
 from app.db.database import get_db
 from app.db.models import Call, Contact, PendingBooking, get_owner_settings
@@ -29,13 +29,15 @@ google_router = APIRouter(prefix="/api/google")
 
 
 class SettingsBody(BaseModel):
-    timezone: str = "Asia/Kolkata"
     work_days: list[int] = Field(min_length=1)
     work_start: str
     work_end: str
     default_duration_min: int = Field(ge=15, le=240)
     buffer_min: int = Field(ge=0, le=60)
     max_per_day: int = Field(ge=1, le=20)
+    briefing_time: str = Field(
+        default="08:00", description='Local "HH:MM" for the daily briefing; "" turns it off'
+    )
 
     @field_validator("work_days")
     @classmethod
@@ -43,6 +45,14 @@ class SettingsBody(BaseModel):
         if any(d < 0 or d > 6 for d in v):
             raise ValueError("work_days must be 0 (Mon) to 6 (Sun)")
         return sorted(set(v))
+
+    @field_validator("briefing_time")
+    @classmethod
+    def _briefing(cls, v: str) -> str:
+        v = v.strip()
+        if v:
+            time.fromisoformat(v)  # raises ValueError for a bad time
+        return v
 
     @model_validator(mode="after")
     def _hours(self):
@@ -53,13 +63,14 @@ class SettingsBody(BaseModel):
 
 def _settings_out(row) -> dict:
     return {
-        "timezone": row.timezone,
+        "timezone": settings.owner_timezone,  # set by OWNER_TIMEZONE, not editable here
         "work_days": [int(d) for d in row.work_days.split(",") if d],
         "work_start": row.work_start,
         "work_end": row.work_end,
         "default_duration_min": row.default_duration_min,
         "buffer_min": row.buffer_min,
         "max_per_day": row.max_per_day,
+        "briefing_time": row.briefing_time,
         "google_connected": bool(row.google_refresh_token_enc),
     }
 
@@ -224,7 +235,7 @@ def google_connect(user: UserContext = Depends(require_owner)):
 @google_router.get("/callback")
 def google_callback(code: str, state: str, db=Depends(get_db)):
     user_id = verify_state(state)
-    if not user_id or user_id != settings.owner_clerk_user_id:
+    if user_id != OWNER_ID:
         raise HTTPException(
             status_code=400, detail="Invalid or expired sign-in link. Start again from Settings."
         )

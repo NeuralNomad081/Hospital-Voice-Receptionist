@@ -9,7 +9,6 @@
     "lint": "eslint"
   },
   "dependencies": {
-    "@clerk/nextjs": "^7.4.1",
     "@microsoft/fetch-event-source": "^2.0.1",
     "@ricky0123/vad-web": "^0.0.30",
     "lucide-react": "^1.16.0",

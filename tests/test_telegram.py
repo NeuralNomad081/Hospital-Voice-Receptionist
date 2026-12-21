@@ -115,3 +115,238 @@ def test_notify_pending_buttons(db):
 def test_send_failure_is_swallowed():
     with patch.object(telegram.httpx, "post", side_effect=RuntimeError("down")):
         telegram.send_message("hi")
+
+
+def test_calendar_down_alert_is_sent_at_most_once_an_hour(db, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from app.db.models import get_owner_settings
+    from app.services import telegram
+
+    sent = []
+    monkeypatch.setattr(telegram, "SessionLocal", lambda: db)
+    monkeypatch.setattr(db, "close", lambda: None)
+    monkeypatch.setattr(telegram, "send_message", lambda text, buttons=None: sent.append(text))
+    telegram.notify_calendar_down()
+    telegram.notify_calendar_down()
+    assert len(sent) == 1
+    row = get_owner_settings(db)
+    row.calendar_down_alerted_at = datetime.now(UTC) - timedelta(hours=2)
+    db.commit()
+    telegram.notify_calendar_down()
+    assert len(sent) == 2
+
+
+def _say(client, msg, chat=OWNER_CHAT, update_id=None):
+    msg = {"message_id": 9, "chat": {"id": int(chat)}, **msg}
+    update = {"message": msg}
+    if update_id is not None:
+        update["update_id"] = update_id
+    return client.post(
+        "/api/telegram/webhook", json=update, headers={"X-Telegram-Bot-Api-Secret-Token": SECRET}
+    )
+
+
+def test_owner_text_goes_to_the_assistant(client):
+    from app.services import owner_chat
+
+    async def fake_reply(text, channel):
+        assert (text, channel) == ("what's on tomorrow?", "telegram")
+        return "Two meetings."
+
+    with (
+        patch.object(owner_chat, "reply", side_effect=fake_reply),
+        patch.object(telegram, "send_message") as send,
+        patch.object(telegram, "send_typing"),
+    ):
+        assert _say(client, {"text": "what's on tomorrow?"}).status_code == 200
+    send.assert_called_once_with("Two meetings.")
+
+
+def test_messages_from_other_chats_are_ignored(client):
+    from app.services import owner_chat
+
+    with patch.object(owner_chat, "reply") as rep, patch.object(telegram, "send_message") as send:
+        _say(client, {"text": "hi"}, chat="2222")
+    rep.assert_not_called()
+    send.assert_not_called()
+
+
+def test_voice_note_is_transcribed_then_answered(client):
+    from app.services import owner_chat
+
+    async def fake_transcribe(audio, content_type):
+        assert audio == b"OGG"
+        return "cancel my 3pm"
+
+    async def fake_reply(text, channel):
+        return f"heard: {text}"
+
+    with (
+        patch.object(telegram, "download_file", return_value=b"OGG"),
+        patch.object(telegram_routes, "transcribe", side_effect=fake_transcribe),
+        patch.object(owner_chat, "reply", side_effect=fake_reply),
+        patch.object(telegram, "send_message") as send,
+        patch.object(telegram, "send_typing"),
+    ):
+        _say(client, {"voice": {"file_id": "f1", "mime_type": "audio/ogg"}})
+    send.assert_called_once_with("heard: cancel my 3pm")
+
+
+def test_unclear_voice_note_asks_again(client):
+    with (
+        patch.object(telegram, "download_file", side_effect=RuntimeError("boom")),
+        patch.object(telegram, "send_message") as send,
+    ):
+        _say(client, {"voice": {"file_id": "f1"}})
+    assert "couldn't make out" in send.call_args.args[0]
+
+
+def test_start_command_says_hello_without_the_llm(client):
+    from app.services import owner_chat
+
+    with patch.object(owner_chat, "reply") as rep, patch.object(telegram, "send_message") as send:
+        _say(client, {"text": "/start"})
+    rep.assert_not_called()
+    assert send.call_args.args[0] == telegram_routes.HELLO
+
+
+def test_retried_update_is_answered_once(client):
+    from app.services import owner_chat
+
+    async def fake_reply(text, channel):
+        return "ok"
+
+    with (
+        patch.object(owner_chat, "reply", side_effect=fake_reply) as rep,
+        patch.object(telegram, "send_message"),
+        patch.object(telegram, "send_typing"),
+    ):
+        _say(client, {"text": "hi"}, update_id=4242)
+        _say(client, {"text": "hi"}, update_id=4242)
+    assert rep.call_count == 1
+
+
+def test_long_replies_are_cut_to_telegrams_limit():
+    with patch.object(telegram, "_post") as post:
+        telegram.send_message("x" * 5000)
+    assert len(post.call_args.args[1]["text"]) == telegram.MAX_TEXT
+
+
+def test_reminder_done_button(client, db):
+    from app.db.models import Task
+
+    t = Task(text="Water plants")
+    db.add(t)
+    db.commit()
+    with patch.object(telegram, "_post") as post:
+        _press(client, f"task:{t.id}:done")
+    assert db.get(Task, t.id).done_at is not None
+    edited = [c for c in post.call_args_list if c.args[0] == "editMessageText"]
+    assert "Done" in edited[0].args[1]["text"]
+
+
+def test_unknown_button_kind_is_refused(client):
+    with patch.object(telegram, "_post") as post:
+        _press(client, "zz:1:done")
+    assert post.call_args.args[1]["text"] == "Unknown action"
+
+
+def test_a_failed_update_is_handled_when_telegram_retries(db):
+    import asyncio
+
+    from app.services import owner_chat
+
+    calls = {"n": 0}
+
+    async def flaky(text, channel):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("boom")
+        return "ok"
+
+    update = {"update_id": 7777, "message": {"message_id": 1, "chat": {"id": int(OWNER_CHAT)}, "text": "hi"}}
+    with (
+        patch.object(owner_chat, "reply", side_effect=flaky),
+        patch.object(telegram, "send_message") as send,
+        patch.object(telegram, "send_typing"),
+    ):
+        with pytest.raises(RuntimeError):
+            asyncio.run(telegram_routes.webhook(update=update, x_telegram_bot_api_secret_token=SECRET, db=db))
+        asyncio.run(telegram_routes.webhook(update=update, x_telegram_bot_api_secret_token=SECRET, db=db))
+    send.assert_called_once_with("ok")
+
+
+def test_calendar_down_alert_survives_a_database_error(monkeypatch):
+    class BrokenDB:
+        def rollback(self):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(telegram, "SessionLocal", BrokenDB)
+    monkeypatch.setattr(
+        telegram, "get_owner_settings", lambda db: (_ for _ in ()).throw(RuntimeError("db down"))
+    )
+    with patch.object(telegram, "send_message") as send:
+        telegram.notify_calendar_down()
+    send.assert_called_once()
+
+
+def test_calendar_down_fallback_throttle_when_the_database_is_down(monkeypatch):
+    class BrokenDB:
+        def rollback(self):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(telegram, "SessionLocal", BrokenDB)
+    monkeypatch.setattr(
+        telegram, "get_owner_settings", lambda db: (_ for _ in ()).throw(RuntimeError("db down"))
+    )
+    monkeypatch.setattr(telegram, "_calendar_down_fallback", [])
+    with patch.object(telegram, "send_message") as send:
+        telegram.notify_calendar_down()
+        telegram.notify_calendar_down()
+    send.assert_called_once()
+
+
+def test_post_reports_whether_telegram_accepted_it():
+    from types import SimpleNamespace
+
+    with patch.object(telegram.httpx, "post", return_value=SimpleNamespace(is_success=True, status_code=200)):
+        assert telegram.send_message("hi") is True
+    with patch.object(
+        telegram.httpx, "post", return_value=SimpleNamespace(is_success=False, status_code=400)
+    ):
+        assert telegram.send_message("hi") is False
+    with patch.object(telegram.httpx, "post", side_effect=RuntimeError("network")):
+        assert telegram.send_message("hi") is False
+
+
+def test_a_failed_reply_send_does_not_make_telegram_rerun_the_agent(db):
+    import asyncio
+
+    from app.services import owner_chat
+
+    runs = []
+
+    async def reply(text, channel):
+        runs.append(text)
+        return "Booked."
+
+    update = {
+        "update_id": 8888,
+        "message": {"message_id": 1, "chat": {"id": int(OWNER_CHAT)}, "text": "book it"},
+    }
+    with (
+        patch.object(owner_chat, "reply", side_effect=reply),
+        patch.object(telegram.httpx, "post", side_effect=RuntimeError("telegram down")),
+    ):
+        # The send fails, but the webhook still answers ok, so Telegram doesn't redeliver.
+        assert asyncio.run(
+            telegram_routes.webhook(update=update, x_telegram_bot_api_secret_token=SECRET, db=db)
+        ) == {"ok": True}
+    assert runs == ["book it"]

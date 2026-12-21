@@ -1,3 +1,5 @@
 # Call service (phone audio ⇄ agent). Installed on top of the API requirements.
 -r ../requirements.txt
-pipecat-ai[silero,sarvam,websocket]==1.19.0
+pipecat-ai[silero,groq,websocket]==1.19.0
+# Decodes edge-tts MP3 to PCM for the phone line.
+miniaudio>=1.60

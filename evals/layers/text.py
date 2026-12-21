@@ -3,7 +3,7 @@ Layer 1: scripted caller turns sent straight through the LangGraph agent.
 
 Each turn mirrors what the phone service does after speech-to-text
 (call_service/agent_processor.py): the same per-turn state
-({caller_role, caller_name, call_id, chat_summary: ""}) and the same config
+({caller_role, caller_name, call_id}) and the same config
 ({thread_id: "call-<id>", call_id, caller_e164}). The graph is streamed with
 stream_mode="updates" so every tool call is recorded as it happens, even if the
 pruner later removes those messages from state.
@@ -44,7 +44,7 @@ def compile_graph() -> Any:
 async def _run_turn(graph: Any, config: dict, base_state: dict, record: TurnRecord, timeout_s: float) -> None:
     from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-    # Same shape the phone service sends on every turn (including chat_summary="").
+    # Same shape the phone service sends on every turn.
     state = {**base_state, "messages": [HumanMessage(content=record.user)]}
     pending: dict[str, ToolCall] = {}
     last_ai_text = ""

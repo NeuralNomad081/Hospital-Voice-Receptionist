@@ -279,12 +279,11 @@ class AppHarness:
 
     @property
     def base_state(self) -> dict[str, Any]:
-        """Same per-turn state the phone service sends (including chat_summary="")."""
+        """Same per-turn state the phone service sends (call_service/bot.py)."""
         return {
             "caller_role": self.trace.caller_role,
             "caller_name": self.caller_name,
             "call_id": self.call_id,
-            "chat_summary": "",
         }
 
     def finish(self) -> None:

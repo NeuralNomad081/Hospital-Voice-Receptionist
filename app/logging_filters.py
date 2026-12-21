@@ -5,7 +5,7 @@ PII-aware log filter for HIPAA-conscious telemetry.
 What it does
 ------------
 - Replaces patient names mentioned in log records with their SHA-256 prefix.
-- Hashes Clerk user IDs to a stable opaque token.
+- Hashes "user_..." ids (older sign-in ids) to a stable opaque token.
 - Masks email addresses and 10+ digit numbers (phone / MRN candidates).
 - Truncates raw transcripts and AI message bodies to a short prefix so
   diagnostic logs don't dump full conversations.
@@ -28,7 +28,7 @@ _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _LONG_DIGITS_RE = re.compile(r"(?<!\w)(?:\+?\d[\d\s\-]{9,}\d)(?!\w)")
 # Telegram bot tokens inside API URLs: ".../bot123456:ABC-def/..."
 _BOT_TOKEN_RE = re.compile(r"bot\d+:[A-Za-z0-9_-]+")
-# Clerk user IDs: "user_<32 alnum>"
+# "user_<alnum>" ids
 _CLERK_UID_RE = re.compile(r"\buser_[A-Za-z0-9]{8,}\b")
 # Transcript log shape: 'Transcript: ...' / "STT transcript: ..."
 _TRANSCRIPT_RE = re.compile(r"((?:STT\s+)?[Tt]ranscript:\s*)('|\")(.+?)\2", re.DOTALL)

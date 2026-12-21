@@ -2,7 +2,7 @@
 Layer 2: synthetic speech sent to the real POST /api/converse.
 
 That route is the owner's web voice channel, so audio scenarios use caller role
-owner. Runs the FastAPI app in-process (httpx ASGITransport), with Clerk auth
+owner. Runs the FastAPI app in-process (httpx ASGITransport), with sign-in
 replaced by the owner and the rate limiter off. STT (Groq), the agent (Gemini)
 and TTS (edge-tts) are the real services, so this layer needs GROQ_API_KEY and
 GOOGLE_API_KEY and is skipped without them. Calendar, clock, notifications and

@@ -43,7 +43,6 @@ jobs:
           # The settings module requires these to import; values are irrelevant for migrations.
           GOOGLE_API_KEY: migration
           GROQ_API_KEY: migration
-          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_live_migration
           ENV: production
           FRONTEND_CORS_ORIGINS: https://example.com
         run: python -m alembic upgrade head

@@ -17,7 +17,7 @@ if __name__ == "__main__":
         json={
             "url": url,
             "secret_token": settings.telegram_webhook_secret,
-            "allowed_updates": ["callback_query"],
+            "allowed_updates": ["callback_query", "message"],
         },
         timeout=15,
     )

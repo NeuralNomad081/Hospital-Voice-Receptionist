@@ -34,7 +34,7 @@ function SettingsForm() {
     setError('');
     setSaved(false);
     try {
-      const { google_connected, ...body } = s;
+      const { google_connected, timezone, ...body } = s;
       setS({ ...(await api('/api/owner/settings', { method: 'PUT', body: JSON.stringify(body) })) });
       setSaved(true);
     } catch (err) {
@@ -79,6 +79,16 @@ function SettingsForm() {
         <label>Default meeting length (minutes)<input className={styles.input} type="number" min="15" max="240" value={s.default_duration_min} onChange={setNum('default_duration_min')} /></label>
         <label>Buffer between meetings (minutes)<input className={styles.input} type="number" min="0" max="60" value={s.buffer_min} onChange={setNum('buffer_min')} /></label>
         <label>Max meetings per day<input className={styles.input} type="number" min="1" max="20" value={s.max_per_day} onChange={setNum('max_per_day')} /></label>
+        <label>Daily briefing on Telegram
+          <div className={styles.row}>
+            <input className={styles.input} type="time" value={s.briefing_time} disabled={!s.briefing_time} onChange={setStr('briefing_time')} />
+            <label className={styles.row}>
+              <input type="checkbox" checked={!!s.briefing_time} onChange={(e) => setS({ ...s, briefing_time: e.target.checked ? '08:00' : '' })} />
+              On
+            </label>
+          </div>
+        </label>
+        <p className={styles.muted}>Times use your timezone, {s.timezone}. Change it with OWNER_TIMEZONE on the server.</p>
         <div className={styles.row}>
           <button className={styles.button} type="submit">Save</button>
           {saved && <span className={styles.muted}>Saved.</span>}
@@ -90,7 +100,7 @@ function SettingsForm() {
 
 export default function SettingsPage() {
   return (
-    <Page title="Settings" subtitle="When the assistant may book you, and which calendar it uses.">
+    <Page title="Settings" subtitle="When the assistant may book you, which calendar it uses, and your morning briefing.">
       <Suspense fallback={<p className={styles.muted}>Loading…</p>}>
         <SettingsForm />
       </Suspense>

@@ -6,7 +6,6 @@ Startup order:
   1. Validate production config
   2. Create DB tables (idempotent)
   3. LangGraph checkpointer
-  4. Set up Redis LLM cache (best-effort)
 """
 
 import logging
@@ -16,18 +15,17 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from langchain_community.cache import RedisCache
-from langchain_core.globals import set_llm_cache
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
+from app.api.auth import router as auth_router
 from app.api.limiter import limiter
 from app.api.owner_routes import google_router
 from app.api.owner_routes import router as owner_router
 from app.api.routes import router
+from app.api.task_routes import router as task_router
 from app.api.telegram_routes import router as telegram_router
-from app.cache import get_redis_client
 from app.config import _validate_for_production, get_allowed_origins, settings
 from app.db.database import Base, engine
 from app.graph.builder import setup_checkpointer, teardown_checkpointer
@@ -62,15 +60,6 @@ async def lifespan(app: FastAPI):
 
     # 2. LangGraph checkpointer — Postgres in prod, in-memory in dev.
     await setup_checkpointer()
-
-    # 4. Redis LLM cache (best-effort, no-op if Redis is down).
-    redis_client = get_redis_client()
-    if redis_client is not None:
-        try:
-            set_llm_cache(RedisCache(redis_=redis_client))
-            logger.info("Redis LLM cache configured.")
-        except Exception as exc:
-            logger.warning("Failed to configure LangChain Redis cache: %s", exc)
 
     logger.info("=== Ready to serve. ===")
     try:
@@ -133,7 +122,9 @@ async def healthz():
 
 
 # API routes
+app.include_router(auth_router)
 app.include_router(router)
 app.include_router(telegram_router)
 app.include_router(owner_router)
 app.include_router(google_router)
+app.include_router(task_router)

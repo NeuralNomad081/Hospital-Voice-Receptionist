@@ -63,7 +63,6 @@
     - "Yes."
   expect:
     events: {event_moved: {id: evt1, to: "2027-01-18T11:00:00+05:30", keeps_duration: true}}
-  known_gap: gcal_edit_appointment defaults new_duration_minutes=30, so a 60-minute event shrinks unless the model passes the length.
 
 - id: owner_books_own_meeting
   category: manage

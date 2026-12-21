@@ -1,7 +1,6 @@
 - id: long_call_remembers_name
   category: long
   caller: {role: unknown}
-  known_gap: 'Every turn sends chat_summary="" (call_service/bot.py, /api/converse), so once early turns are pruned the caller''s name can be lost.'
   turns:
     - "Hi, I'm Rohan Mehta from Acme, calling about Asha's interview with us."
     - "Before we schedule, what days does Asha usually take calls?"
