@@ -61,3 +61,26 @@ def test_caller_prompts_never_carry_notes(db, role):
     db.commit()
     prompt = build_system_prompt(role, "Ravi", datetime.now(ZoneInfo("Asia/Kolkata")))
     assert SECRET_NOTE not in prompt
+
+
+def test_full_notes_drop_whole_old_lines_and_say_so(db):
+    db.add(
+        Contact(
+            name="Long Notes",
+            phone_e164="+919800000009",
+            notes="\n".join(f"line {i} " + "x" * 90 for i in range(45)),
+        )
+    )
+    db.commit()
+    out = people_tools.add_note.invoke({"who": "Long Notes", "note": "newest"})
+    assert "oldest line" in out
+    notes = db.query(Contact).filter_by(name="Long Notes").one().notes
+    assert len(notes) <= people_tools.MAX_NOTES
+    assert notes.split("\n")[0].startswith("line ")  # cut at a line, not mid-line
+    assert notes.endswith("newest")
+
+
+def test_a_new_contacts_note_is_capped(db):
+    people_tools.add_contact.invoke({"name": "Big", "phone": "+919800000010", "note": "y" * 9000})
+    notes = db.query(Contact).filter_by(name="Big").one().notes
+    assert notes.count("y") == people_tools.MAX_NOTE

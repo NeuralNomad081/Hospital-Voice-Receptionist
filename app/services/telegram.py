@@ -149,6 +149,11 @@ def notify_calendar_down() -> None:
             return
         row.calendar_down_alerted_at = now
         db.commit()
+    except Exception as exc:
+        # Best-effort like every Telegram send: never break a live call. Without the
+        # throttle the alert may repeat, which beats losing it.
+        logger.warning("Calendar-down throttle failed: %s", type(exc).__name__)
+        db.rollback()
     finally:
         db.close()
     send_message("⚠️ I couldn't reach your Google Calendar during a call. Reconnect it from Settings.")

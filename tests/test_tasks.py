@@ -151,3 +151,78 @@ def test_tick_runs(client, monkeypatch):
     with patch.object(tasks, "tick", return_value={"reminders": 0, "briefing": False}):
         r = client.post("/api/tasks/tick", headers={"X-Cron-Secret": "c"})
     assert r.json() == {"reminders": 0, "briefing": False}
+
+
+def test_a_reminder_claimed_by_another_tick_is_not_sent_again(db, sent):
+    t = Task(text="Overlap", remind_at=NOW - timedelta(minutes=1))
+    db.add(t)
+    db.commit()
+    real_query = db.query
+    raced = {}
+
+    def query(*args):
+        q = real_query(*args)
+        if args == (Task,) and not raced:
+            # Another tick claims the row between our select and our claim.
+            raced["x"] = True
+            rows = q.filter(Task.reminded_at.is_(None)).all()
+            real_query(Task).filter(Task.id == t.id).update({Task.reminded_at: NOW})
+            db.commit()
+
+            class Fixed:
+                def __getattr__(self, name):
+                    return lambda *a, **k: self
+
+                def all(self):
+                    return rows
+
+            return Fixed()
+        return q
+
+    with patch.object(db, "query", side_effect=query):
+        assert tasks.send_due_reminders(db, NOW) == 0
+    assert sent == []
+
+
+def test_overlapping_briefings_send_once(db, sent):
+    with patch.object(tasks, "get_owner_calendar", return_value=_Cal()):
+        real_build = tasks.build_briefing
+
+        def build_and_race(db_, now):
+            text = real_build(db_, now)
+            # Another tick claims today while this one is building.
+            row = get_owner_settings(db_)
+            row.briefing_sent_on = now.astimezone(tasks._tz()).date().isoformat()
+            db_.commit()
+            return text
+
+        with patch.object(tasks, "build_briefing", side_effect=build_and_race):
+            assert tasks.send_briefing_if_due(db, NOW) is False
+    assert sent == []
+
+
+def test_a_failed_briefing_is_retried_next_tick(db, sent):
+    with patch.object(tasks, "build_briefing", side_effect=RuntimeError("boom")), pytest.raises(RuntimeError):
+        tasks.send_briefing_if_due(db, NOW)
+    with patch.object(tasks, "get_owner_calendar", return_value=_Cal()):
+        assert tasks.send_briefing_if_due(db, NOW + timedelta(minutes=5)) is True
+
+
+def test_all_day_events_are_in_the_briefing(db, sent):
+    events = [
+        {"summary": "Holiday", "start": {"date": "2027-01-18"}},
+        {"summary": "Not today", "start": {"date": "2027-01-19"}},
+        {"summary": "Stand-up", "start": {"dateTime": "2027-01-18T10:00:00+05:30"}},
+    ]
+    with patch.object(tasks, "get_owner_calendar", return_value=_Cal(events)):
+        assert tasks.send_briefing_if_due(db, NOW) is True
+    text = sent[0][0]
+    assert "All day: Holiday" in text and "10:00 AM Stand-up" in text and "Not today" not in text
+
+
+def test_snoozing_a_done_reminder_does_not_promise_one(db):
+    t = Task(text="Done already", done_at=NOW)
+    db.add(t)
+    db.commit()
+    assert "already done" in tasks.handle_button(db, t.id, "snooze", NOW)
+    assert db.get(Task, t.id).remind_at is None

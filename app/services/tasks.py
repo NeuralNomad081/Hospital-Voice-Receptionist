@@ -11,8 +11,10 @@ import logging
 from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from sqlalchemy import or_
+
 from app.config import settings
-from app.db.models import Call, PendingBooking, Task, get_owner_settings
+from app.db.models import Call, OwnerSettings, PendingBooking, Task, get_owner_settings
 from app.services import telegram
 from app.services.calendar_service import CalendarUnavailable, get_owner_calendar
 
@@ -55,16 +57,26 @@ def send_due_reminders(db, now: datetime) -> int:
         .order_by(Task.remind_at)
         .all()
     )
+    sent = 0
     for task in due:
-        # Mark first: a reminder sent twice is worse than one lost to a Telegram outage.
-        task.reminded_at = now
+        # Claim the reminder before sending: a reminder sent twice is worse than one lost
+        # to a Telegram outage. The conditional update means an overlapping tick that
+        # picked the same row gets 0 rows back and skips it.
+        claimed = (
+            db.query(Task)
+            .filter(Task.id == task.id, Task.reminded_at.is_(None), Task.done_at.is_(None))
+            .update({Task.reminded_at: now}, synchronize_session=False)
+        )
         db.commit()
+        if not claimed:
+            continue
+        sent += 1
         late = now - _aware(task.remind_at) > LATE_AFTER
         text = f"⏰ Reminder: {task.text}" + (f" (was due {_clock(task.remind_at)})" if late else "")
         telegram.send_message(
             text, [[("✅ Done", f"task:{task.id}:done"), ("⏱ In 1 hour", f"task:{task.id}:snooze")]]
         )
-    return len(due)
+    return sent
 
 
 def _today_events(db, local_now: datetime) -> list[str] | None:
@@ -74,9 +86,14 @@ def _today_events(db, local_now: datetime) -> list[str] | None:
         return None
     lines = []
     for ev in events:
-        start = datetime.fromisoformat(ev["start"]["dateTime"].replace("Z", "+00:00"))
-        if _aware(start).astimezone(_tz()).date() == local_now.date():
-            lines.append(f"• {_clock(start)} {ev.get('summary') or '(no title)'}")
+        start_info = ev.get("start") or {}
+        title = ev.get("summary") or "(no title)"
+        if "dateTime" in start_info:
+            start = datetime.fromisoformat(start_info["dateTime"].replace("Z", "+00:00"))
+            if _aware(start).astimezone(_tz()).date() == local_now.date():
+                lines.append(f"• {_clock(start)} {title}")
+        elif start_info.get("date") == local_now.date().isoformat():
+            lines.insert(0, f"• All day: {title}")
     return lines
 
 
@@ -121,9 +138,22 @@ def send_briefing_if_due(db, now: datetime) -> bool:
         row.briefing_time
     ):
         return False
-    row.briefing_sent_on = local.date().isoformat()
+    today = local.date().isoformat()
+    # Build first, so a failure leaves the day unsent and the next tick tries again.
+    text = build_briefing(db, now)
+    # Claim the day with a conditional update, so overlapping ticks send it once.
+    claimed = (
+        db.query(OwnerSettings)
+        .filter(
+            OwnerSettings.id == row.id,
+            or_(OwnerSettings.briefing_sent_on.is_(None), OwnerSettings.briefing_sent_on != today),
+        )
+        .update({OwnerSettings.briefing_sent_on: today}, synchronize_session=False)
+    )
     db.commit()
-    telegram.send_message(build_briefing(db, now))
+    if not claimed:
+        return False
+    telegram.send_message(text)
     return True
 
 
@@ -140,6 +170,8 @@ def handle_button(db, task_id: int, action: str, now: datetime) -> str:
         task.done_at = task.done_at or now
         db.commit()
         return "✅ Done."
+    if task.done_at is not None:
+        return "That one is already done, so there's nothing to snooze."
     task.remind_at, task.reminded_at = now + timedelta(hours=1), None
     db.commit()
     return f"⏱ I'll remind you again at {_clock(task.remind_at)}."

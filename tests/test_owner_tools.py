@@ -89,3 +89,16 @@ def test_approve_goes_through_booking(db):
 
 def test_unknown_request_number():
     assert "no request" in owner_tools.decide_request.invoke({"request_id": 999, "approve": True})
+
+
+def test_recent_calls_says_when_it_shows_only_some(db):
+    now = datetime.now(UTC)
+    for i in range(owner_tools.MAX_CALLS + 3):
+        db.add(
+            Call(
+                provider_call_id=f"many{i}", from_e164="+919811111111", started_at=now - timedelta(minutes=i)
+            )
+        )
+    db.commit()
+    out = owner_tools.recent_calls.invoke({"days": 1})
+    assert f"latest {owner_tools.MAX_CALLS} of {owner_tools.MAX_CALLS + 3}" in out

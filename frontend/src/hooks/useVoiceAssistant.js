@@ -31,6 +31,7 @@ export function useVoiceAssistant() {
   const turnAbortRef = useRef(null);
 
   const isPlayingRef = useRef(false);
+  const playGenRef = useRef(0);
   const isBusyRef = useRef(false);
 
   // Session token from sign-in; read fresh each request.
@@ -51,6 +52,7 @@ export function useVoiceAssistant() {
   };
 
   const stopAgentAudio = useCallback(() => {
+    playGenRef.current += 1; // a clip still decoding sees this and doesn't play
     audioQueueRef.current = [];
     isPlayingRef.current = false;
     setIsPlaying(false);
@@ -89,9 +91,11 @@ export function useVoiceAssistant() {
 
       const raw = audioQueueRef.current.shift();
       const ctx = getAudioContext();
+      const gen = playGenRef.current;
       try {
         if (ctx.state === 'suspended') await ctx.resume();
         const decoded = await ctx.decodeAudioData(raw);
+        if (gen !== playGenRef.current) return; // stopped while decoding
         const src = ctx.createBufferSource();
         src.buffer = decoded;
         src.connect(ctx.destination);

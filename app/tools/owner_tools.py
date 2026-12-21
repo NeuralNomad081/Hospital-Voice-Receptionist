@@ -18,15 +18,18 @@ def _aware(dt: datetime) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
+MAX_CALLS = 20
+
+
 @tool
 def recent_calls(days: int = 2) -> str:
     """List calls the assistant answered in the last `days` days: who, when, outcome, message."""
     since = datetime.now(UTC) - timedelta(days=max(1, min(days, 30)))
     db = SessionLocal()
     try:
-        calls = (
-            db.query(Call).filter(Call.started_at >= since).order_by(Call.started_at.desc()).limit(20).all()
-        )
+        query = db.query(Call).filter(Call.started_at >= since)
+        total = query.count()
+        calls = query.order_by(Call.started_at.desc()).limit(MAX_CALLS).all()
         if not calls:
             return "No calls in that time."
         names = {
@@ -43,6 +46,10 @@ def recent_calls(days: int = 2) -> str:
             if c.callback_requested:
                 line += " (wants a call back)"
             lines.append(line)
+        if total > len(calls):
+            lines.append(
+                f"(Showing the latest {len(calls)} of {total} calls. Ask about fewer days to see the rest.)"
+            )
         return "\n".join(lines)
     finally:
         db.close()

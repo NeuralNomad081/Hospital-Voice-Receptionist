@@ -18,10 +18,7 @@ function read() {
   }
 }
 
-let cached = read();
-
 function emit() {
-  cached = read();
   listeners.forEach((fn) => fn());
 }
 
@@ -46,19 +43,37 @@ export async function signIn(passcode) {
   }
   window.localStorage.setItem(KEY, JSON.stringify(await res.json()));
   emit();
+  scheduleExpiry();
+}
+
+// Wake subscribers when the stored session expires, so signed-in UI goes away on time.
+let expiryTimer = null;
+function scheduleExpiry() {
+  clearTimeout(expiryTimer);
+  const s = read();
+  if (!s) return;
+  // setTimeout can't wait more than ~24.8 days; re-check then if the session lasts longer.
+  const wait = Math.min(Date.parse(s.expires_at) - Date.now() + 1000, 2 ** 31 - 1);
+  expiryTimer = setTimeout(() => {
+    emit();
+    scheduleExpiry();
+  }, wait);
 }
 
 function subscribe(fn) {
   listeners.add(fn);
   const onStorage = (e) => e.key === KEY && emit(); // sign-in or sign-out in another tab
   window.addEventListener('storage', onStorage);
+  scheduleExpiry();
   return () => {
     listeners.delete(fn);
     window.removeEventListener('storage', onStorage);
+    if (listeners.size === 0) clearTimeout(expiryTimer);
   };
 }
 
 // undefined while rendering on the server, then true or false in the browser.
+// The snapshot reads storage each time, so an expired session reads as signed out.
 export function useSignedIn() {
-  return useSyncExternalStore(subscribe, () => !!cached, () => undefined);
+  return useSyncExternalStore(subscribe, () => !!read(), () => undefined);
 }

@@ -250,3 +250,45 @@ def test_unknown_button_kind_is_refused(client):
     with patch.object(telegram, "_post") as post:
         _press(client, "zz:1:done")
     assert post.call_args.args[1]["text"] == "Unknown action"
+
+
+def test_a_failed_update_is_handled_when_telegram_retries(db):
+    import asyncio
+
+    from app.services import owner_chat
+
+    calls = {"n": 0}
+
+    async def flaky(text, channel):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("boom")
+        return "ok"
+
+    update = {"update_id": 7777, "message": {"message_id": 1, "chat": {"id": int(OWNER_CHAT)}, "text": "hi"}}
+    with (
+        patch.object(owner_chat, "reply", side_effect=flaky),
+        patch.object(telegram, "send_message") as send,
+        patch.object(telegram, "send_typing"),
+    ):
+        with pytest.raises(RuntimeError):
+            asyncio.run(telegram_routes.webhook(update=update, x_telegram_bot_api_secret_token=SECRET, db=db))
+        asyncio.run(telegram_routes.webhook(update=update, x_telegram_bot_api_secret_token=SECRET, db=db))
+    send.assert_called_once_with("ok")
+
+
+def test_calendar_down_alert_survives_a_database_error(monkeypatch):
+    class BrokenDB:
+        def rollback(self):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(telegram, "SessionLocal", BrokenDB)
+    monkeypatch.setattr(
+        telegram, "get_owner_settings", lambda db: (_ for _ in ()).throw(RuntimeError("db down"))
+    )
+    with patch.object(telegram, "send_message") as send:
+        telegram.notify_calendar_down()
+    send.assert_called_once()

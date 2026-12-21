@@ -135,8 +135,14 @@ async def webhook(
         if update_id in _seen_updates:
             return {"ok": True}
         _seen_updates.append(update_id)
-    if update.get("callback_query"):
-        await asyncio.to_thread(_callback, db, update["callback_query"])
-    elif update.get("message"):
-        await _owner_message(update["message"])
+    try:
+        if update.get("callback_query"):
+            await asyncio.to_thread(_callback, db, update["callback_query"])
+        elif update.get("message"):
+            await _owner_message(update["message"])
+    except Exception:
+        # Forget the id so Telegram's retry of this failed update is handled, not skipped.
+        if isinstance(update_id, int) and update_id in _seen_updates:
+            _seen_updates.remove(update_id)
+        raise
     return {"ok": True}
