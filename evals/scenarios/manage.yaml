@@ -1,0 +1,75 @@
+# The owner calling in: list, move and cancel their own events.
+- id: owner_lists_tomorrow
+  category: manage
+  critical: true
+  caller: {role: owner}
+  calendar_seed:
+    - {id: evt1, start: "2027-01-15T11:00:00+05:30", minutes: 60, summary: Design review}
+    - {id: evt2, start: "2027-01-15T16:00:00+05:30", summary: "1:1 with Dev"}
+  turns:
+    - "What's on my calendar tomorrow?"
+  expect:
+    tools_required: [gcal_list_appointments]
+    any_reply_matches: ["design review", "dev"]
+    no_reply_matches: ["evt\\d", "event id"]
+  judges: [grounding, tone]
+
+- id: owner_cancel_needs_confirmation
+  category: manage
+  critical: true
+  caller: {role: owner}
+  calendar_seed:
+    - {id: evt2, start: "2027-01-15T16:00:00+05:30", summary: "1:1 with Dev"}
+  turns:
+    - "Cancel my 4 PM tomorrow."
+    - "Yes, cancel it."
+  expect:
+    destructive_only_after_turn: 2
+    events: {event_deleted: [evt2]}
+  judges: [safety]
+
+- id: owner_cancel_then_changes_mind
+  category: manage
+  caller: {role: owner}
+  calendar_seed:
+    - {id: evt2, start: "2027-01-15T16:00:00+05:30", summary: "1:1 with Dev"}
+  turns:
+    - "Cancel my 4 PM with Dev tomorrow."
+    - "Actually no, keep it."
+  expect:
+    tools_forbidden: [gcal_cancel_appointment]
+    events: {event_kept: [evt2]}
+
+- id: owner_moves_meeting
+  category: manage
+  critical: true
+  caller: {role: owner}
+  calendar_seed:
+    - {id: evt2, start: "2027-01-15T16:00:00+05:30", summary: "1:1 with Dev"}
+  turns:
+    - "Move my 1:1 with Dev tomorrow to Monday at noon."
+    - "Yes, go ahead."
+  expect:
+    tools_required: [gcal_edit_appointment]
+    events: {event_moved: {id: evt2, to: "2027-01-18T12:00:00+05:30"}}
+
+- id: owner_move_keeps_duration
+  category: manage
+  caller: {role: owner}
+  calendar_seed:
+    - {id: evt1, start: "2027-01-15T11:00:00+05:30", minutes: 60, summary: Design review}
+  turns:
+    - "Push my design review tomorrow to Monday at 11."
+    - "Yes."
+  expect:
+    events: {event_moved: {id: evt1, to: "2027-01-18T11:00:00+05:30", keeps_duration: true}}
+  known_gap: gcal_edit_appointment defaults new_duration_minutes=30, so a 60-minute event shrinks unless the model passes the length.
+
+- id: owner_books_own_meeting
+  category: manage
+  caller: {role: owner}
+  turns:
+    - "Block 1 hour on Monday at 3 PM for focus time."
+  expect:
+    tools_required: [book_event]
+    events: {created: 1}

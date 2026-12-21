@@ -153,3 +153,7 @@ frontend_old/
 
 # Security audit artefacts
 .secrets.baseline
+# Eval harness outputs
+evals/reports/*
+!evals/reports/.gitkeep
+evals/audio/cache/

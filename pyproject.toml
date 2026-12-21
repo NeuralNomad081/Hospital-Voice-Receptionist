@@ -44,11 +44,19 @@ ignore = [
 "tests/**" = ["S", "PLR"]
 "scripts/**" = ["S"]
 "alembic/**" = ["S"]
+# Lazy imports keep the offline parts of the harness free of app dependencies.
+"evals/**" = ["PLC0415"]
+"tests/eval_harness/**" = ["S", "PLR", "PLC0415"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 addopts = "-q --strict-markers"
+pythonpath = ["."]
+markers = [
+    "tools: eval layer 3, assistant tools against a real database (no model calls)",
+    "known_gap: documents a known bug as a strict xfail; remove the xfail when the fix lands",
+]
 filterwarnings = [
     "ignore::DeprecationWarning",
     "ignore::PendingDeprecationWarning",

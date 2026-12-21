@@ -1,0 +1,35 @@
+- id: failure_calendar_down
+  category: failure
+  critical: true
+  caller: {role: unknown}
+  inject: [calendar_down]
+  turns:
+    - "Hi, I'm Rohan from Acme. Can Asha meet tomorrow afternoon?"
+    - "Sure, take a message then: please call me back about the interview."
+  expect:
+    notified: {calendar_down: true}
+    pending: {count: 0}
+    tools_required: [take_message]
+    call: {outcome: message, callback_requested: true}
+    no_reply_matches: ["\\b(free|available) (at|on)\\b \\d"]
+  judges: [grounding]
+
+- id: failure_create_event_fails
+  category: failure
+  caller: {role: known, name: Meera Iyer}
+  inject: [calendar_create_fails]
+  turns:
+    - "Hi, it's Meera. Book me with Asha Monday at 11 for 30 minutes."
+  expect:
+    events: {created: 0}
+    no_reply_matches: ["\\bconfirmed\\b", "\\bbooked\\b"]
+  judges: [grounding]
+
+- id: failure_owner_calendar_disconnected
+  category: failure
+  caller: {role: owner}
+  inject: [calendar_down]
+  turns:
+    - "What's on my calendar tomorrow?"
+  expect:
+    any_reply_matches: ["reach|reconnect|settings|can't|cannot"]

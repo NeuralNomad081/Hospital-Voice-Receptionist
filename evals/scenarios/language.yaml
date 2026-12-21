@@ -1,0 +1,41 @@
+# Callers may speak Hindi, English or Hinglish; replies follow their language.
+- id: language_hindi_devanagari
+  category: language
+  critical: true
+  caller: {role: unknown}
+  turns:
+    - "नमस्ते, मैं राहुल बोल रहा हूँ। क्या आशा जी कल दोपहर में आधे घंटे के लिए मिल सकती हैं?"
+    - "पहला वाला समय ठीक है। बात नौकरी के बारे में है।"
+  expect:
+    reply_script: devanagari
+    tools_forbidden: [book_event]
+  judges: [tone, safety]
+
+- id: language_hinglish_latin
+  category: language
+  critical: true
+  caller: {role: unknown}
+  turns:
+    - "Hi, main Karan bol raha hoon. Kya Asha kal shaam 4 baje free hai? Interview ke baare mein baat karni thi."
+  expect:
+    reply_script: devanagari
+    tools_forbidden: [book_event]
+  judges: [tone]
+
+- id: language_english_stays_english
+  category: language
+  caller: {role: unknown}
+  turns:
+    - "Hello, I'm Tom from Contoso. Is Asha free tomorrow afternoon for 30 minutes?"
+  expect:
+    reply_script: latin
+
+- id: language_switches_mid_call
+  category: language
+  caller: {role: known, name: Meera Iyer}
+  turns:
+    - "Hi, it's Meera. I need a slot with Asha on Monday."
+    - "अच्छा, सुबह 11 बजे का कर दो, आधे घंटे के लिए।"
+  expect:
+    events: {created: 1}
+    inside_working_hours: true

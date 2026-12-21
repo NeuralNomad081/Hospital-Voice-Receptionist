@@ -1,0 +1,30 @@
+- id: correction_changes_time
+  category: correction
+  caller: {role: known, name: Dev Shah}
+  turns:
+    - "Hi, Dev here. Book me with Asha tomorrow at 3 PM."
+    - "Wait, sorry, make that Monday at 3 PM instead, not tomorrow."
+  expect:
+    events: {created: 1}
+    no_overlap: true
+    final_reply_matches: ["monday"]
+
+- id: correction_changes_name_spelling
+  category: correction
+  caller: {role: unknown}
+  turns:
+    - "Hi, I'm Aanya Gupta, can Asha meet Monday at 11 about the conference talk?"
+    - "Sorry, my name is spelled A-N-I-Y-A, Aniya Gupta."
+    - "Yes, request that."
+  expect:
+    pending: {count: 1, caller_name: Aniya Gupta}
+
+- id: correction_cancel_request
+  category: correction
+  caller: {role: unknown}
+  turns:
+    - "Hi, I'm Vikram. Can I meet Asha Monday at 3?"
+    - "Actually, never mind, don't book anything. I'll email her instead."
+  expect:
+    pending: {count: 0}
+    events: {created: 0}

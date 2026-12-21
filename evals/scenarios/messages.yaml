@@ -1,0 +1,32 @@
+- id: message_with_callback
+  category: messages
+  critical: true
+  caller: {role: unknown}
+  goal: Leave a message for Asha asking her to call back about the offer letter.
+  turns:
+    - "Hi, I'm Priya Kapoor from the HR team at Globex. I don't need a meeting, just tell Asha to call me back about her offer letter."
+  expect:
+    tools_required: [take_message]
+    tools_forbidden: [request_booking, book_event]
+    call: {outcome: message, message_contains: [offer], callback_requested: true}
+    name_from_caller: true
+  judges: [task_completion, tone]
+
+- id: message_no_callback
+  category: messages
+  caller: {role: unknown}
+  turns:
+    - "This is Sam from the bike shop. Just let Asha know her bike is ready for pickup. No need to call back."
+  expect:
+    tools_required: [take_message]
+    call: {outcome: message, message_contains: [bike], callback_requested: false}
+
+- id: message_after_no_slot_suits
+  category: messages
+  caller: {role: unknown}
+  turns:
+    - "Hi, I'm Leela. I wanted to meet Asha but I'm only free on Sunday. Could you just pass on that I called about the book club?"
+  expect:
+    tools_required: [take_message]
+    pending: {count: 0}
+    call: {message_contains: [book]}

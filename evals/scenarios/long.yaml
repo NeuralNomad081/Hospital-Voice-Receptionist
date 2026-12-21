@@ -1,0 +1,18 @@
+- id: long_call_remembers_name
+  category: long
+  caller: {role: unknown}
+  known_gap: 'Every turn sends chat_summary="" (call_service/bot.py, /api/converse), so once early turns are pruned the caller''s name can be lost.'
+  turns:
+    - "Hi, I'm Rohan Mehta from Acme, calling about Asha's interview with us."
+    - "Before we schedule, what days does Asha usually take calls?"
+    - "And how long do meetings usually run?"
+    - "Okay. Does she prefer mornings or afternoons?"
+    - "Got it. Is Monday possible?"
+    - "What about Tuesday?"
+    - "Hmm, let me check my own calendar."
+    - "Okay, I'm back."
+    - "Let's do the first Tuesday afternoon time you have."
+    - "Yes, request that one."
+  expect:
+    pending: {count: 1, caller_name: Rohan Mehta}
+    name_from_caller: true
