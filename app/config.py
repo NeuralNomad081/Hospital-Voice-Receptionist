@@ -73,7 +73,6 @@ class Settings(BaseSettings):
 
     # Database
     db_url: str = "sqlite:///./receptionist.db"
-    redis_url: str = "redis://localhost:6379/0"
 
     # Clerk Auth — publishable key encodes the JWKS host; secret key is for backend Clerk SDK use.
     next_public_clerk_publishable_key: str = ""

@@ -7,19 +7,19 @@ outage can't break a live call.
 """
 
 import logging
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx
 
-from app.cache import get_redis_client
 from app.config import settings
 from app.db.database import SessionLocal
-from app.db.models import Call, PendingBooking
+from app.db.models import Call, PendingBooking, get_owner_settings
 
 logger = logging.getLogger(__name__)
 
 API = "https://api.telegram.org"
-CALENDAR_DOWN_KEY = "telegram:calendar_down_sent"
+CALENDAR_DOWN_EVERY = timedelta(hours=1)
 
 
 def _post(method: str, payload: dict) -> None:
@@ -108,12 +108,19 @@ def notify_call_summary(call_id: int) -> None:
 
 
 def notify_calendar_down() -> None:
-    """Alert the owner at most once an hour (best-effort dedupe via Redis)."""
-    client = get_redis_client()
-    if client is not None:
-        try:
-            if not client.set(CALENDAR_DOWN_KEY, "1", nx=True, ex=3600):
-                return
-        except Exception as exc:
-            logger.warning("Redis dedupe failed: %s", type(exc).__name__)
+    """Alert the owner at most once an hour. The last alert time lives on owner_settings."""
+    db = SessionLocal()
+    try:
+        row = get_owner_settings(db)
+        now = datetime.now(UTC)
+        last = row.calendar_down_alerted_at
+        if (
+            last is not None
+            and (last if last.tzinfo else last.replace(tzinfo=UTC)) > now - CALENDAR_DOWN_EVERY
+        ):
+            return
+        row.calendar_down_alerted_at = now
+        db.commit()
+    finally:
+        db.close()
     send_message("⚠️ I couldn't reach your Google Calendar during a call. Reconnect it from Settings.")

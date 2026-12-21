@@ -115,3 +115,23 @@ def test_notify_pending_buttons(db):
 def test_send_failure_is_swallowed():
     with patch.object(telegram.httpx, "post", side_effect=RuntimeError("down")):
         telegram.send_message("hi")
+
+
+def test_calendar_down_alert_is_sent_at_most_once_an_hour(db, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from app.db.models import get_owner_settings
+    from app.services import telegram
+
+    sent = []
+    monkeypatch.setattr(telegram, "SessionLocal", lambda: db)
+    monkeypatch.setattr(db, "close", lambda: None)
+    monkeypatch.setattr(telegram, "send_message", lambda text, buttons=None: sent.append(text))
+    telegram.notify_calendar_down()
+    telegram.notify_calendar_down()
+    assert len(sent) == 1
+    row = get_owner_settings(db)
+    row.calendar_down_alerted_at = datetime.now(UTC) - timedelta(hours=2)
+    db.commit()
+    telegram.notify_calendar_down()
+    assert len(sent) == 2

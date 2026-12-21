@@ -30,15 +30,6 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
 
     steps:
       - uses: actions/checkout@v4
@@ -83,7 +74,6 @@ jobs:
       - name: Pytest (includes eval self-tests and tool layer)
         env:
           DB_URL: postgresql://ci:ci@localhost:5432/ci
-          REDIS_URL: redis://localhost:6379/0
           GOOGLE_API_KEY: dummy
           GROQ_API_KEY: dummy
           NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_dummy

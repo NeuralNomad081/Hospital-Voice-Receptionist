@@ -27,7 +27,6 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 from app.api.auth import UserContext, require_owner
 from app.api.limiter import limiter
-from app.cache import get_redis_client
 from app.config import settings
 from app.graph.builder import app_graph
 from app.services.audio_service import synthesise, transcribe
@@ -40,6 +39,7 @@ router = APIRouter(prefix="/api")
 # ---------------------------------------------------------------------------
 
 MIN_AUDIO_BYTES = 512
+_greeting_audio: list[str] = []
 ALLOWED_AUDIO_TYPES = {
     "audio/webm",
     "audio/webm;codecs=opus",
@@ -165,25 +165,12 @@ async def get_history(
 @limiter.limit("10/minute")
 async def get_greeting(request: Request, user: UserContext = Depends(require_owner)):
     text = "Hi! I'm your assistant. Ask me what's on your calendar, or to book, move or cancel something."
-    cache_key = "greeting_audio_v2"
-    redis_client = get_redis_client()
-
-    if redis_client is not None:
-        try:
-            cached = redis_client.get(cache_key)
-            if cached:
-                return {"audio": cached.decode("utf-8")}
-        except Exception as exc:
-            logger.warning("Redis read failed for greeting: %s", exc)
-
+    if _greeting_audio:
+        return {"audio": _greeting_audio[0]}
     try:
         audio_data = await synthesise(text)
         encoded = base64.b64encode(audio_data).decode("utf-8")
-        if redis_client is not None:
-            try:
-                redis_client.setex(cache_key, 24 * 3600, encoded)
-            except Exception as exc:
-                logger.warning("Redis write failed for greeting: %s", exc)
+        _greeting_audio[:] = [encoded]  # same text every time: synthesise once per process
         return {"audio": encoded}
     except Exception as exc:
         logger.error("Error synthesising greeting: %s", exc)

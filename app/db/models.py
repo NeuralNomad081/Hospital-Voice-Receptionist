@@ -31,6 +31,7 @@ class OwnerSettings(Base):
     default_duration_min = Column(Integer, nullable=False, default=30)
     buffer_min = Column(Integer, nullable=False, default=15)
     max_per_day = Column(Integer, nullable=False, default=5)
+    calendar_down_alerted_at = Column(DateTime(timezone=True), nullable=True)
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
 
 

@@ -41,7 +41,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S", "PLR"]
+"tests/**" = ["S", "PLR", "PLC0415"]
 "scripts/**" = ["S"]
 "alembic/**" = ["S"]
 # Lazy imports keep the offline parts of the harness free of app dependencies.
