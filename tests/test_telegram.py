@@ -231,3 +231,22 @@ def test_long_replies_are_cut_to_telegrams_limit():
     with patch.object(telegram, "_post") as post:
         telegram.send_message("x" * 5000)
     assert len(post.call_args.args[1]["text"]) == telegram.MAX_TEXT
+
+
+def test_reminder_done_button(client, db):
+    from app.db.models import Task
+
+    t = Task(text="Water plants")
+    db.add(t)
+    db.commit()
+    with patch.object(telegram, "_post") as post:
+        _press(client, f"task:{t.id}:done")
+    assert db.get(Task, t.id).done_at is not None
+    edited = [c for c in post.call_args_list if c.args[0] == "editMessageText"]
+    assert "Done" in edited[0].args[1]["text"]
+
+
+def test_unknown_button_kind_is_refused(client):
+    with patch.object(telegram, "_post") as post:
+        _press(client, "zz:1:done")
+    assert post.call_args.args[1]["text"] == "Unknown action"

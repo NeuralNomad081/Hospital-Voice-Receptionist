@@ -47,7 +47,8 @@ def build_system_prompt(role: str, caller_name: str | None, now: datetime, chann
     if role == "owner":
         lines.append(
             f"You are talking with {name}. Help with anything they ask: their calendar, the calls you "
-            "answered and requests waiting for approval, and general questions, ideas or drafting text. "
+            "answered and requests waiting for approval, to-dos and reminders (sent on Telegram), and "
+            "general questions, ideas or drafting text. "
             "Confirm before cancelling, moving or deciding anything."
         )
     else:

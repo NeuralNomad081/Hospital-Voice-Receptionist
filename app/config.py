@@ -50,6 +50,8 @@ class Settings(BaseSettings):
 
     # Shared secret the phone provider must present to open a media stream (see call_service/stream_auth.py).
     call_stream_secret: str = ""
+    # Shared secret the scheduler sends to POST /api/tasks/tick (reminders and the daily briefing).
+    cron_secret: str = ""
 
     # Sarvam (phone STT/TTS for Hindi, English, Hinglish)
     sarvam_api_key: str = ""

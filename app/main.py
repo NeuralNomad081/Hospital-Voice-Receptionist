@@ -23,6 +23,7 @@ from app.api.limiter import limiter
 from app.api.owner_routes import google_router
 from app.api.owner_routes import router as owner_router
 from app.api.routes import router
+from app.api.task_routes import router as task_router
 from app.api.telegram_routes import router as telegram_router
 from app.config import _validate_for_production, get_allowed_origins, settings
 from app.db.database import Base, engine
@@ -124,3 +125,4 @@ app.include_router(router)
 app.include_router(telegram_router)
 app.include_router(owner_router)
 app.include_router(google_router)
+app.include_router(task_router)

@@ -6,6 +6,7 @@ Personal-assistant data model (single owner).
   contacts         : people the owner knows; `auto_book` grants direct booking
   calls            : one row per phone call the assistant answered
   pending_bookings : slots unknown callers asked for, awaiting owner approval
+  tasks            : the owner's to-dos; one with remind_at is also a reminder
 """
 
 from datetime import UTC, datetime
@@ -32,6 +33,9 @@ class OwnerSettings(Base):
     buffer_min = Column(Integer, nullable=False, default=15)
     max_per_day = Column(Integer, nullable=False, default=5)
     calendar_down_alerted_at = Column(DateTime(timezone=True), nullable=True)
+    # Daily briefing on Telegram at this local time ("HH:MM"); empty turns it off.
+    briefing_time = Column(String, nullable=False, default="08:00")
+    briefing_sent_on = Column(String, nullable=True)  # local date (ISO) of the last briefing
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
 
 
@@ -80,6 +84,17 @@ class PendingBooking(Base):
     event_id = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
     decided_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class Task(Base):
+    __tablename__ = "tasks"
+
+    id = Column(Integer, primary_key=True)
+    text = Column(Text, nullable=False)
+    remind_at = Column(DateTime(timezone=True), nullable=True, index=True)
+    reminded_at = Column(DateTime(timezone=True), nullable=True)
+    done_at = Column(DateTime(timezone=True), nullable=True, index=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
 
 
 def get_owner_settings(db) -> OwnerSettings:

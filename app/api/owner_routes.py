@@ -35,6 +35,9 @@ class SettingsBody(BaseModel):
     default_duration_min: int = Field(ge=15, le=240)
     buffer_min: int = Field(ge=0, le=60)
     max_per_day: int = Field(ge=1, le=20)
+    briefing_time: str = Field(
+        default="08:00", description='Local "HH:MM" for the daily briefing; "" turns it off'
+    )
 
     @field_validator("work_days")
     @classmethod
@@ -42,6 +45,14 @@ class SettingsBody(BaseModel):
         if any(d < 0 or d > 6 for d in v):
             raise ValueError("work_days must be 0 (Mon) to 6 (Sun)")
         return sorted(set(v))
+
+    @field_validator("briefing_time")
+    @classmethod
+    def _briefing(cls, v: str) -> str:
+        v = v.strip()
+        if v:
+            time.fromisoformat(v)  # raises ValueError for a bad time
+        return v
 
     @model_validator(mode="after")
     def _hours(self):
@@ -59,6 +70,7 @@ def _settings_out(row) -> dict:
         "default_duration_min": row.default_duration_min,
         "buffer_min": row.buffer_min,
         "max_per_day": row.max_per_day,
+        "briefing_time": row.briefing_time,
         "google_connected": bool(row.google_refresh_token_enc),
     }
 

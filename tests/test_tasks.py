@@ -1,0 +1,153 @@
+"""To-dos, reminders, the daily briefing and the tick endpoint."""
+
+from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.api import task_routes
+from app.config import settings
+from app.db.database import get_db
+from app.db.models import Task, get_owner_settings
+from app.services import tasks
+from app.services.calendar_service import CalendarUnavailable
+from app.tools import task_tools
+from app.tools.assistant_tools import ROLE_TOOLS
+
+# 2027-01-18 is a Monday; 03:30 UTC is 09:00 in Asia/Kolkata.
+NOW = datetime(2027, 1, 18, 3, 30, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def _setup(db, monkeypatch):
+    monkeypatch.setattr(settings, "owner_timezone", "Asia/Kolkata")
+    monkeypatch.setattr(task_tools, "SessionLocal", lambda: db)
+    monkeypatch.setattr(db, "close", lambda: None)
+
+
+@pytest.fixture
+def sent(monkeypatch):
+    out = []
+    monkeypatch.setattr(
+        tasks.telegram, "send_message", lambda text, buttons=None: out.append((text, buttons))
+    )
+    return out
+
+
+def test_only_the_owner_gets_task_tools():
+    names = {"add_task", "list_tasks", "complete_task", "delete_task"}
+    assert names <= {t.name for t in ROLE_TOOLS["owner"]}
+    for role in ("known", "unknown"):
+        assert not names & {t.name for t in ROLE_TOOLS[role]}
+
+
+def test_add_list_complete(db):
+    assert task_tools.add_task.invoke({"text": "Buy milk"}).startswith("Saved as to-do")
+    task_tools.add_task.invoke({"text": "Call the bank", "remind_at": "2099-01-05T10:00:00"})
+    listed = task_tools.list_tasks.invoke({})
+    assert "Buy milk" in listed and "Call the bank (reminder" in listed
+    milk = db.query(Task).filter_by(text="Buy milk").one()
+    assert task_tools.complete_task.invoke({"task_id": milk.id}) == "Done: Buy milk."
+    assert "Buy milk" not in task_tools.list_tasks.invoke({})
+
+
+def test_reminder_in_the_past_is_refused():
+    assert "already passed" in task_tools.add_task.invoke({"text": "x", "remind_at": "2001-01-01T10:00:00"})
+
+
+def test_due_reminder_is_sent_once_with_buttons(db, sent):
+    db.add(Task(text="Stand-up", remind_at=NOW - timedelta(minutes=2)))
+    db.add(Task(text="Later", remind_at=NOW + timedelta(hours=2)))
+    db.commit()
+    assert tasks.send_due_reminders(db, NOW) == 1
+    assert tasks.send_due_reminders(db, NOW + timedelta(minutes=5)) == 0
+    text, buttons = sent[0]
+    assert text == "⏰ Reminder: Stand-up"
+    assert [d for _, d in buttons[0]][0].endswith(":done")
+
+
+def test_late_reminder_says_so(db, sent):
+    db.add(Task(text="Pay rent", remind_at=NOW - timedelta(hours=2)))
+    db.commit()
+    tasks.send_due_reminders(db, NOW)
+    assert "was due 7:00 AM" in sent[0][0]
+
+
+def test_done_and_snooze_buttons(db, sent):
+    t = Task(text="Stretch", remind_at=NOW - timedelta(minutes=1))
+    db.add(t)
+    db.commit()
+    tasks.send_due_reminders(db, NOW)
+    assert tasks.handle_button(db, t.id, "snooze", NOW).startswith("⏱ I'll remind you again at 10:00 AM")
+    assert tasks.send_due_reminders(db, NOW + timedelta(minutes=30)) == 0
+    assert tasks.send_due_reminders(db, NOW + timedelta(hours=1)) == 1
+    assert tasks.handle_button(db, t.id, "done", NOW) == "✅ Done."
+    assert db.get(Task, t.id).done_at is not None
+
+
+class _Cal:
+    def __init__(self, events=None, down=False):
+        self.events, self.down = events or [], down
+
+    def list_upcoming(self, days_ahead=7):
+        if self.down:
+            raise CalendarUnavailable("down")
+        return self.events
+
+
+def test_briefing_lists_today_and_open_tasks(db, sent):
+    db.add(Task(text="Send invoice"))
+    db.commit()
+    events = [
+        {"summary": "Design review", "start": {"dateTime": "2027-01-18T11:00:00+05:30"}},
+        {"summary": "Tomorrow thing", "start": {"dateTime": "2027-01-19T11:00:00+05:30"}},
+    ]
+    with patch.object(tasks, "get_owner_calendar", return_value=_Cal(events)):
+        assert tasks.send_briefing_if_due(db, NOW) is True
+        assert tasks.send_briefing_if_due(db, NOW + timedelta(hours=1)) is False  # once a day
+    text = sent[0][0]
+    assert "Monday, 18 January" in text
+    assert "11:00 AM Design review" in text and "Tomorrow thing" not in text
+    assert "Send invoice" in text
+
+
+def test_briefing_waits_for_its_time_and_can_be_off(db, sent):
+    row = get_owner_settings(db)
+    row.briefing_time = "10:00"
+    db.commit()
+    with patch.object(tasks, "get_owner_calendar", return_value=_Cal()):
+        assert tasks.send_briefing_if_due(db, NOW) is False
+        row.briefing_time = ""
+        db.commit()
+        assert tasks.send_briefing_if_due(db, NOW + timedelta(hours=3)) is False
+    assert sent == []
+
+
+def test_briefing_when_calendar_is_down(db, sent):
+    with patch.object(tasks, "get_owner_calendar", return_value=_Cal(down=True)):
+        tasks.send_briefing_if_due(db, NOW)
+    assert "couldn't reach your calendar" in sent[0][0]
+
+
+@pytest.fixture
+def client(db):
+    app = FastAPI()
+    app.include_router(task_routes.router)
+    app.dependency_overrides[get_db] = lambda: db
+    return TestClient(app)
+
+
+def test_tick_needs_the_secret(client, monkeypatch):
+    monkeypatch.setattr(settings, "cron_secret", "")
+    assert client.post("/api/tasks/tick", headers={"X-Cron-Secret": ""}).status_code == 403
+    monkeypatch.setattr(settings, "cron_secret", "c")
+    assert client.post("/api/tasks/tick", headers={"X-Cron-Secret": "nope"}).status_code == 403
+
+
+def test_tick_runs(client, monkeypatch):
+    monkeypatch.setattr(settings, "cron_secret", "c")
+    with patch.object(tasks, "tick", return_value={"reminders": 0, "briefing": False}):
+        r = client.post("/api/tasks/tick", headers={"X-Cron-Secret": "c"})
+    assert r.json() == {"reminders": 0, "briefing": False}

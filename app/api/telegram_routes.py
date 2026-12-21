@@ -19,7 +19,7 @@ from fastapi import APIRouter, Body, Depends, Header, HTTPException
 from app.config import settings
 from app.db.database import get_db
 from app.db.models import PendingBooking
-from app.services import owner_chat, telegram
+from app.services import owner_chat, tasks, telegram
 from app.services.audio_service import transcribe
 from app.services.booking import approve_pending, decline_pending
 from app.services.calendar_service import CalendarUnavailable, get_owner_calendar
@@ -73,15 +73,14 @@ def _callback(db, cq: dict) -> None:
         logger.warning("Ignoring Telegram update from a non-owner chat.")
         return
     parts = (cq.get("data") or "").split(":")
-    if (
-        len(parts) != 3
-        or parts[0] != "pb"
-        or not parts[1].isdigit()
-        or parts[2] not in {"approve", "decline", "other"}
-    ):
+    actions = {"pb": {"approve", "decline", "other"}, "task": {"done", "snooze"}}
+    if len(parts) != 3 or parts[2] not in actions.get(parts[0], ()) or not parts[1].isdigit():
         telegram.answer_callback(cq.get("id", ""), "Unknown action")
         return
-    text = _handle(db, parts[2], int(parts[1]))
+    if parts[0] == "task":
+        text = tasks.handle_button(db, int(parts[1]), parts[2], datetime.now(UTC))
+    else:
+        text = _handle(db, parts[2], int(parts[1]))
     telegram.answer_callback(cq.get("id", ""))
     original = message.get("text", "")
     telegram.edit_message(chat_id, message.get("message_id"), f"{original}\n\n{text}".strip())
